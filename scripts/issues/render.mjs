@@ -6,6 +6,8 @@
  * reviewer should be able to check a pull request against it line by line.
  */
 
+import { roadmapMarker } from "./roadmap.mjs";
+
 /** Which package a file path belongs to, used to pick the right exemplars. */
 function packageOf(filesAffected) {
   const match = /packages\/([a-z-]+)/.exec(filesAffected ?? "");
@@ -287,14 +289,17 @@ export function renderIssueBody(issue, phase, issueNumbers = {}, selfNumber = un
     );
   }
 
-  out.push(`---\n\n**Deliverable:** ${issue.deliverables}\n`);
+  out.push(`---\n\n**Deliverable:** ${issue.deliverables}\n\n${roadmapMarker(issue.id)}\n`);
 
   return out.join("\n");
 }
 
-/** The issue title as it appears on GitHub. */
+/**
+ * The issue title as it appears on GitHub: the roadmap title alone. GitHub numbers issues itself,
+ * and the roadmap id travels in the body's hidden marker instead.
+ */
 export function renderIssueTitle(issue) {
-  return `[${issue.id}] ${issue.title.replace(/`/g, "")}`;
+  return issue.title.replace(/`/g, "");
 }
 
 /** Labels for an issue, derived from its phase, layer and complexity. */

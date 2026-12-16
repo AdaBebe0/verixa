@@ -39,8 +39,11 @@ Bulk-creating issues is easy to do and tedious to undo — there is no "delete
 200 issues" button, and each one notifies every watcher. So:
 
 - **Dry run by default.** `--execute` has to be typed.
-- **Idempotent.** Existing issues are matched on their `[NNN]` title prefix
-  and skipped, so a re-run after a failure resumes rather than duplicates.
+- **Idempotent.** Existing issues are matched on the hidden
+  `<!-- roadmap-id: NNN -->` marker at the end of their body (older issues
+  also carry a `[NNN]` title prefix, which still counts) and skipped, so a
+  re-run after a failure resumes rather than duplicates. Titles carry no
+  roadmap id: GitHub numbers issues itself.
 - **Completed work is excluded.** Anything marked `- [x]` in
   `planning/ROADMAP.md` is never created. An open issue for shipped work
   wastes a contributor's evening.

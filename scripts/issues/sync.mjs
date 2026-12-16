@@ -7,7 +7,8 @@
  *
  * `push.mjs` creates issues and never touches them again, so a template change or a corrected
  * roadmap entry never reached the issues already on GitHub. This script re-renders each open issue
- * whose title carries a roadmap id and updates, only where they differ:
+ * that carries a roadmap id (the hidden marker in its body, or the old `[NNN]` title prefix) and
+ * updates, only where they differ:
  *
  * - the body, rendered with the issue's own number so its "Closes #N" line is exact;
  * - the title, when the roadmap entry was renamed;
@@ -19,7 +20,7 @@
  */
 import { spawnSync } from "node:child_process";
 
-import { loadRoadmap } from "./roadmap.mjs";
+import { loadRoadmap, roadmapIdOf } from "./roadmap.mjs";
 import { complexityLabel, renderIssueBody, renderIssueTitle, waveComplexityOf } from "./render.mjs";
 
 const REPO = "Kyvera-Labs/verixa";
@@ -86,8 +87,8 @@ async function main() {
   // Every roadmap id that has an issue, open or closed, so dependencies link to real numbers.
   const numbers = {};
   for (const issue of all) {
-    const match = /^\[(\d{3}[A-D]?)\]/.exec(issue.title);
-    if (match) numbers[match[1]] = issue.number;
+    const id = roadmapIdOf(issue);
+    if (id) numbers[id] = issue.number;
   }
 
   const open = all
@@ -98,7 +99,7 @@ async function main() {
   const changes = [];
   const skipped = [];
   for (const issue of open) {
-    const id = /^\[(\d{3}[A-D]?)\]/.exec(issue.title)?.[1];
+    const id = roadmapIdOf(issue);
     const entry = id ? byId.get(id) : undefined;
     if (!entry) {
       skipped.push(issue);
