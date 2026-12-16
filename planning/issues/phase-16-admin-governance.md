@@ -200,6 +200,20 @@ Delivers the `governance` bounded context: organization administration, a policy
 
 ---
 
+### Issue 314A — Persist compliance cases in Postgres
+**Description:** Compliance cases are stored by `InMemoryComplianceCaseRepository` (`packages/governance/infrastructure/in-memory-compliance-case-repository.ts`), so they are lost on restart and not shared between API instances (`docs/guides/governance.md`, "Known limitations"). Add a Prisma model and migration, a `PrismaComplianceCaseRepository` implementing the existing `ComplianceCaseRepository` port, and a contract suite that both the in-memory and the Prisma implementations pass; wire the Prisma one in the composition root.
+**Objective:** Make compliance cases durable and consistent across instances without changing the port or its callers.
+**Acceptance Criteria:** The Prisma repository keeps the port's documented organization scoping (a case from another organization is never returned) and its optimistic version check (a stale write is rejected); one shared contract suite runs against both implementations; the API composition uses the Prisma repository when a database is configured; the "Known limitations" bullet about in-memory cases is removed.
+**Dependencies:** 314, 046, 047
+**Estimated Complexity:** M
+**Files Affected:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/`, `packages/governance/infrastructure/persistence/prisma-compliance-case-repository.ts`, `packages/governance/infrastructure/testing/contracts/`, `apps/api/src/composition-root.ts`
+**Tests Required:** The shared contract suite against both implementations, including a cross-organization read and a concurrent stale update against real Postgres.
+**Documentation Required:** Update the compliance-case section of `docs/guides/governance.md`.
+**Educational Notes:** Writing the contract suite first and making the in-memory fake pass it is what proves the fake was honest all along; if the Prisma version needs the suite changed, the fake was lying.
+**Deliverables:** Durable, contract-tested compliance case storage.
+
+---
+
 ### Issue 315 — Regulatory export & data-subject request handling
 **Description:** `ComplianceExportService` producing a structured export (JSON/CSV) of an identity's data across contexts (identity, sessions, verification, audit references) for data-subject access/erasure requests, driven as a specific `ComplianceWorkflow` type from Issue 312.
 **Objective:** Give the platform a concrete, auditable answer to "show/export everything about this person," a common regulatory requirement (e.g. GDPR Art. 15/20) rather than leaving it as an unimplemented promise.
@@ -239,6 +253,34 @@ Delivers the `governance` bounded context: organization administration, a policy
 **Documentation Required:** `docs/guides/governance.md` enforcement-job section; `docs/security/threat-model-governance.md` note on why audit deletion is structurally disallowed.
 **Educational Notes:** Idempotent job design (safe to re-run after a crash mid-batch) is a general distributed-systems concern, not specific to retention — the same "at-least-once delivery needs idempotent handlers" reasoning as any queue consumer.
 **Deliverables:** Tested, idempotent retention enforcement job.
+
+---
+
+### Issue 317A — Persist the retention action log
+**Description:** The retention job records what it has already done in `InMemoryRetentionActionLog` (`packages/governance/infrastructure/in-memory-retention-action-log.ts`), so after a restart `wasCompleted` forgets every earlier action and the job's idempotency guarantee is gone. Add a Prisma-backed `RetentionActionLog` and a contract suite shared with the in-memory one.
+**Objective:** Keep the retention job idempotent across restarts and instances, as Issue 317 requires.
+**Acceptance Criteria:** `append` is durable and `wasCompleted` sees records written by another process; appending the same rule, resource and action twice does not create a duplicate (enforced by a unique constraint, not only by a read before the write); one contract suite runs against both implementations.
+**Dependencies:** 317, 046, 047
+**Estimated Complexity:** M
+**Files Affected:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/`, `packages/governance/infrastructure/persistence/prisma-retention-action-log.ts`, `packages/governance/infrastructure/testing/contracts/`
+**Tests Required:** Contract suite against both implementations; an integration test running two appends of the same action concurrently against real Postgres.
+**Documentation Required:** Update the retention "Known limitations" in `docs/guides/governance.md`.
+**Educational Notes:** "Check, then write" is not idempotent under concurrency; a unique constraint is the only check two processes cannot both pass.
+**Deliverables:** Durable, idempotent retention action log.
+
+---
+
+### Issue 317B — Persist the session and verification retention stores
+**Description:** The retention targets read expired records through `SessionRetentionStore` and `VerificationRetentionStore`, which only have in-memory implementations (`packages/sessions/infrastructure/testing/in-memory-session-retention-store.ts`, `packages/verification/infrastructure/testing/in-memory-verification-retention-store.ts`). Add Prisma-backed implementations in each context so retention can run against real data.
+**Objective:** Let the retention job act on real sessions and verification records, with each context still owning its own tables.
+**Acceptance Criteria:** Each store keeps the contract documented on its interface (organization scoping, never returning live records, excluding already-handled records); governance code never queries sessions or verification tables directly; each store passes a contract suite shared with its in-memory version.
+**Dependencies:** 317, 317A
+**Estimated Complexity:** M
+**Files Affected:** `packages/sessions/infrastructure/persistence/prisma-session-retention-store.ts`, `packages/verification/infrastructure/persistence/prisma-verification-retention-store.ts`, `apps/api/src/composition-root.ts`
+**Tests Required:** Contract suites per store against real Postgres, including a live record that must not be returned and a record from another organization.
+**Documentation Required:** Update the retention "Known limitations" in `docs/guides/governance.md`.
+**Educational Notes:** The retention job never touches another context's tables; it only calls their ports. That boundary is what lets each context change its schema without breaking governance.
+**Deliverables:** Durable retention stores for sessions and verification.
 
 ---
 

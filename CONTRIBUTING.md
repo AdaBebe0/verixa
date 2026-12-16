@@ -1,10 +1,58 @@
 # Contributing to Verixa
 
-Verixa isn't yet open for external contributions — the initial architecture
-and foundational tooling are still being laid down (see the roadmap
-referenced from the main README). This document covers the local developer
-workflow for the maintainers doing that early work, and will grow into full
-contribution guidelines before the project opens up.
+Verixa takes contributions through GitHub issues, many of them as part of
+[Drips Waves](https://www.drips.network/). Start with
+[Working on a Drips Wave issue](#working-on-a-drips-wave-issue) below; the
+rest of this document covers the local developer workflow.
+
+## Working on a Drips Wave issue
+
+Every issue follows the same layout: a description and why it matters, its
+complexity, requirements and context (acceptance criteria, constraints, files
+to read first), suggested execution, the changes to implement, how to test
+and commit, and the guidelines the pull request is reviewed against.
+
+1. **Pick an issue and ask to be assigned.** Comment on the issue and wait
+   for a maintainer to assign it to you before you start. Assignment stops
+   two people building the same thing.
+2. **Check its dependencies.** If the issue depends on work that is still
+   open, ask on the issue before starting.
+3. **Work on a branch in your fork**, using the branch name the issue
+   suggests, and keep the change to that issue's acceptance criteria.
+4. **Open the pull request with `Closes #N`** in the description, where
+   `N` is the issue number. The pull request template has a place for it.
+5. **Make every required check pass**, including the Malware scan. The
+   **Wave issue link** check confirms that the pull request closes an open
+   issue assigned to you that has a complexity label; if it fails, its
+   summary says what to fix, and editing the description re-runs it.
+
+### Complexity and points
+
+Each issue has one `complexity` label, which sets the points earned when the
+pull request that closes it is merged:
+
+| Label                 | Points | Meaning                                                                |
+| --------------------- | ------ | ---------------------------------------------------------------------- |
+| `complexity: trivial` | 100    | A small, clearly bounded change with obvious acceptance criteria       |
+| `complexity: medium`  | 150    | A standard feature or logic touching several parts of the codebase     |
+| `complexity: high`    | 200    | Complex engineering, such as an integration or an architectural change |
+
+If you think an issue's complexity is wrong, say so on the issue before
+starting rather than after.
+
+### How pull requests are reviewed
+
+A pull request is merged when:
+
+- every acceptance criterion in the issue is met;
+- every required check passes, including the Malware scan;
+- new behaviour has tests that fail without the change;
+- documentation is updated where the issue asks for it;
+- nothing outside the issue's scope is changed: unrelated refactors,
+  formatting and dependency upgrades go in their own pull requests.
+
+Maintainers' own pull requests, Dependabot updates, and pull requests a
+maintainer labels `no-issue` are exempt from the issue-link rule.
 
 ## Getting started
 
