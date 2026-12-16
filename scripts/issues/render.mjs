@@ -1,8 +1,9 @@
 /**
- * Renders a parsed roadmap entry into a GitHub issue body that a new contributor can start from
- * without asking questions. Every issue states where the work sits, which existing file to copy, a
- * done checklist, and what is out of scope. Length follows genuine uncertainty; routine issues stay
- * short.
+ * Renders a parsed roadmap entry into a GitHub issue body in the Drips Wave format: description and
+ * why it matters, a complexity level that maps to Wave points, requirements and context, suggested
+ * execution, the changes to implement, how to test and commit, and the guidelines a pull request is
+ * reviewed against. A contributor should be able to start from it without asking questions, and a
+ * reviewer should be able to check a pull request against it line by line.
  */
 
 /** Which package a file path belongs to, used to pick the right exemplars. */
@@ -126,18 +127,41 @@ const LAYER_NOTES = {
     "Follow the structure of `packages/identity`, which is the most complete example in the repository.",
 };
 
-const COMPLEXITY = {
-  S: { label: "Small", hint: "A focused change — typically one or two files plus tests." },
-  M: { label: "Medium", hint: "Several files, or one file with real design decisions in it." },
-  L: {
-    label: "Large",
-    hint: "Multiple files across layers. Consider posting your plan on the issue before writing much code.",
+/**
+ * Drips Wave complexity levels. Each maps to the points a contributor earns when the pull request
+ * that closes the issue is merged, so the level has to match the real scope of the work: inflated
+ * levels reward easy work, underpriced ones drive careful contributors away. The roadmap's own
+ * estimates (XS to XL) map onto the three levels below.
+ */
+export const WAVE_COMPLEXITY = {
+  trivial: {
+    label: "Trivial",
+    points: 100,
+    hint: "A small, clearly bounded change with obvious acceptance criteria.",
   },
-  XL: {
-    label: "Extra large",
-    hint: "Substantial. Please comment with an approach before starting so we can agree on scope.",
+  medium: {
+    label: "Medium",
+    points: 150,
+    hint: "A standard feature or piece of logic touching several parts of the codebase.",
+  },
+  high: {
+    label: "High",
+    points: 200,
+    hint: "Complex engineering, such as an integration or an architectural change. Post your plan on the issue before writing much code.",
   },
 };
+
+const ROADMAP_TO_WAVE = { XS: "trivial", S: "trivial", M: "medium", L: "high", XL: "high" };
+
+/** The Wave complexity level for a roadmap estimate; unknown estimates count as medium. */
+export function waveComplexityOf(roadmapComplexity) {
+  return ROADMAP_TO_WAVE[roadmapComplexity] ?? "medium";
+}
+
+/** The GitHub label carrying a Wave complexity level. */
+export function complexityLabel(level) {
+  return `complexity: ${level}`;
+}
 
 /** Splits a prose acceptance-criteria field into checklist items. */
 function toChecklist(prose) {
@@ -156,20 +180,50 @@ function toFileList(prose) {
   return quoted.length > 0 ? quoted : [prose];
 }
 
+/** Conventional Commits type for the kind of work, so the example message passes commitlint. */
+function commitTypeOf(layer) {
+  return { docs: "docs", ops: "ci", tests: "test" }[layer] ?? "feat";
+}
+
+/** A short kebab-case slug for branch names. */
+function slugOf(title) {
+  return title
+    .replace(/`/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .split("-")
+    .slice(0, 6)
+    .join("-");
+}
+
+/** An example commit header that satisfies commitlint (lower-case subject, 100 characters max). */
+function exampleCommit(issue, layer, pkg) {
+  const type = commitTypeOf(layer);
+  const scope = pkg ? `(${pkg})` : "";
+  const subject = issue.title.replace(/`/g, "").replace(/\s+/g, " ").trim();
+  const lowered = subject.charAt(0).toLowerCase() + subject.slice(1);
+  const header = `${type}${scope}: add ${lowered}`;
+  return header.length <= 100 ? header : `${header.slice(0, 97).trimEnd()}...`;
+}
+
 /**
  * Renders one issue body.
  *
- * `issueNumbers` maps roadmap ids to GitHub issue numbers for dependencies
- * that have already been pushed, so a contributor can click straight through
- * to the work this builds on.
+ * `issueNumbers` maps roadmap ids to GitHub issue numbers, so dependencies become clickable links.
+ * `selfNumber` is this issue's own number when it is already known (when an existing issue is
+ * re-rendered), so the "Closes #N" line a pull request must contain can be given exactly.
  */
-export function renderIssueBody(issue, phase, issueNumbers = {}) {
+export function renderIssueBody(issue, phase, issueNumbers = {}, selfNumber = undefined) {
   const layer = layerOf(issue.filesAffected);
   const pkg = packageOf(issue.filesAffected);
-  const complexity = COMPLEXITY[issue.complexity] ?? COMPLEXITY.M;
+  const level = waveComplexityOf(issue.complexity);
+  const complexity = WAVE_COMPLEXITY[level];
   const exemplars = EXEMPLARS[layer] ?? EXEMPLARS.general;
   const checklist = toChecklist(issue.acceptanceCriteria);
   const files = toFileList(issue.filesAffected);
+  const closes = selfNumber ? `Closes #${selfNumber}` : "Closes #<this issue's number>";
+  const branch = `${commitTypeOf(layer)}/${issue.id.toLowerCase()}-${slugOf(issue.title)}`;
 
   const deps = issue.dependencies.map((id) => {
     const number = issueNumbers[id];
@@ -178,79 +232,62 @@ export function renderIssueBody(issue, phase, issueNumbers = {}) {
 
   const out = [];
 
-  out.push(`## Summary\n\n${issue.description}\n`);
-
+  out.push(`## Description\n\n${issue.description}\n`);
+  if (issue.objective) out.push(`**Why it matters:** ${issue.objective}\n`);
   out.push(
-    `## Context\n\nThis is **Phase ${phase.number} — ${phase.title}**, issue \`${issue.id}\` of the [Verixa roadmap](../blob/main/planning/ROADMAP.md).\n`,
-  );
-  if (phase.context) out.push(`${phase.context}\n`);
-  out.push(
-    `Verixa is open-source infrastructure for authentication, authorization, identity, verification and audit logging, built to be production-grade *and* readable end to end. The codebase is deliberately repetitive: there is almost always an existing file solving the same shape of problem, and copying it is encouraged rather than frowned on.\n`,
+    `**Complexity:** ${complexity.label} (${complexity.points} points). ${complexity.hint}\n`,
   );
 
-  out.push(`## Objective\n\n${issue.objective}\n`);
-
-  if (deps.length > 0) {
-    out.push(
-      `## Dependencies\n\nThis builds on: ${deps.join(", ")}.\n\nIf any of those are still open, check with a maintainer on this issue before starting — you may be able to proceed against the interface alone, or it may be worth waiting.\n`,
-    );
-  } else {
-    out.push(`## Dependencies\n\nNone. This can be picked up immediately.\n`);
-  }
-
+  out.push(`## Requirements and context\n`);
   out.push(
-    `## Where to start\n\n${LAYER_NOTES[layer]}\n\nRead these first — they solve the same shape of problem and establish the conventions your change should follow:\n\n${exemplars
-      .map(([path, why]) => `- [\`${path}\`](../blob/main/${path}) — ${why}`)
-      .join("\n")}\n`,
+    `This is roadmap issue \`${issue.id}\` in **Phase ${phase.number}: ${phase.title}** ([specification](../blob/main/${phase.file})).${phase.context ? ` ${phase.context}` : ""}\n`,
   );
-
   out.push(
-    `## Files you will likely touch\n\n${files.map((f) => `- \`${f}\``).join("\n")}\n\nPaths are a guide, not a constraint. If the work genuinely belongs somewhere else, say so on the issue — a comment explaining why is a perfectly good contribution on its own.\n`,
+    deps.length > 0
+      ? `**Depends on:** ${deps.join(", ")}. If any of these are still open, ask on this issue before starting: you may be able to build against the interface alone, or it may be worth waiting.\n`
+      : `**Depends on:** nothing. This can be picked up immediately.\n`,
   );
-
   out.push(
-    `## Acceptance criteria\n\n${
+    `### Acceptance criteria\n\n${
       checklist.length > 0
         ? checklist.map((item) => `- [ ] ${item}`).join("\n")
         : `- [ ] ${issue.acceptanceCriteria}`
     }\n`,
   );
-
+  out.push(`### Constraints\n\n${LAYER_NOTES[layer]}\n`);
   out.push(
-    `## Testing requirements\n\n${issue.testsRequired}\n\nThe full suite must pass (\`pnpm test\`), and new code needs tests that would fail without it. Tests asserting that code was written, rather than that it behaves correctly, will be sent back.\n`,
+    `### Read these first\n\nThey solve the same shape of problem and set the conventions your change should follow:\n\n${exemplars
+      .map(([path, why]) => `- [\`${path}\`](../blob/main/${path}): ${why}`)
+      .join("\n")}\n`,
   );
 
-  if (issue.documentationRequired && !/^none$/i.test(issue.documentationRequired)) {
-    out.push(
-      `## Documentation requirements\n\n${issue.documentationRequired}\n\nDocs here explain *why*, not just *what*. If you made a judgement call, write down the alternative you rejected and the reason — that is the most valuable sentence in most of our docs.\n`,
-    );
-  }
+  out.push(
+    `## Suggested execution\n\nFork the repository, then:\n\n\`\`\`bash\ngit clone https://github.com/<your-username>/verixa.git\ncd verixa\ngit checkout -b ${branch}\npnpm install          # also generates the Prisma client\ndocker compose up -d postgres redis   # only needed for database-backed tests\n\`\`\`\n`,
+  );
+
+  out.push(
+    `## Implement changes\n\n${files.map((f) => `- \`${f}\``).join("\n")}\n\nThese paths are a guide, not a constraint. If the work belongs somewhere else, say so on this issue first.\n\nOut of scope for this pull request: refactors of unrelated code, reformatting files you did not otherwise change, dependency upgrades the issue does not need, and work belonging to other roadmap issues. Open a separate issue for anything worth fixing along the way.\n`,
+  );
+
+  const docs =
+    issue.documentationRequired && !/^none$/i.test(issue.documentationRequired)
+      ? `- Documentation: ${issue.documentationRequired} Explain *why*, not only *what*: if you made a judgement call, write down the alternative you rejected and the reason.\n`
+      : "";
+  out.push(
+    `## Test and commit\n\n- Tests: ${issue.testsRequired} New behaviour needs tests that fail without the change; tests that only assert the code exists are sent back.\n${docs}- Run before pushing: \`pnpm lint && pnpm typecheck && pnpm test && pnpm format:check\`\n- In the pull request, include the test output for the new tests, and for HTTP changes a request/response example (curl output or a screenshot).\n\n**Example commit message**\n\n\`\`\`\n${exampleCommit(issue, layer, pkg)}\n\`\`\`\n\nCommits must follow [Conventional Commits](../blob/main/docs/guides/conventional-commits.md); CI enforces it.\n`,
+  );
+
+  out.push(
+    `## Guidelines\n\n- **Assignment required before starting.** Comment on this issue to ask for it and wait to be assigned, so two people do not build the same thing. Pull requests from someone who is not assigned fail the Wave check.\n- **The pull request description must include \`${closes}\`.**\n- One issue per pull request, scoped to the acceptance criteria above.\n- **How it is reviewed:** every acceptance criterion is met, all required checks pass (including the Malware scan), new behaviour has tests that fail without it, docs are updated where this issue asks, and nothing outside the issue's scope is changed.\n- Questions on the issue are welcome and are not a sign you should not be working on it. See [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) for the full workflow.\n`,
+  );
 
   if (issue.educationalNotes) {
     out.push(
-      `## Why this is interesting\n\n${issue.educationalNotes}\n\nVerixa doubles as a teaching codebase, so this context is part of the deliverable rather than decoration. If you learn something while implementing it that is not written down here, please add it.\n`,
+      `## Why this is interesting\n\n${issue.educationalNotes}\n\nVerixa doubles as a teaching codebase, so this context is part of the deliverable. If you learn something while implementing it that is not written down here, add it.\n`,
     );
   }
 
-  out.push(
-    `## Out of scope\n\nKeep the change focused on the deliverable below. Specifically, do **not** include in this pull request:\n\n- Refactors of unrelated code, however tempting\n- Reformatting files you did not otherwise change\n- Dependency upgrades not required by this issue\n- Work belonging to other roadmap issues, even adjacent ones\n\nIf you spot something worth fixing, open a separate issue. Small, reviewable pull requests get merged; large ones stall.\n`,
-  );
-
-  out.push(
-    `## Definition of done\n\n- [ ] ${issue.deliverables}\n- [ ] \`pnpm lint\`, \`pnpm typecheck\`, \`pnpm test\` and \`pnpm format:check\` all pass\n- [ ] New behaviour is covered by tests that fail without the change\n- [ ] Documentation updated where the issue calls for it\n- [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) — CI enforces this\n- [ ] The pull request explains *why*, not only *what*\n`,
-  );
-
-  out.push(
-    `## Getting set up\n\n\`\`\`bash\ngit clone https://github.com/Kyvera-Labs/verixa.git\ncd verixa\npnpm install          # also generates the Prisma client\npnpm test             # database-backed tests skip themselves without Postgres\n\`\`\`\n\nFor the database-backed parts, \`docker compose up postgres\` gives you one preconfigured.\n`,
-  );
-
-  out.push(
-    `## References\n\n- [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) — workflow, commit format, review expectations\n- [Architecture overview](../blob/main/planning/ARCHITECTURE.md)\n- [Full roadmap](../blob/main/planning/ROADMAP.md)\n- [Phase ${phase.number} specification](../blob/main/${phase.file})\n- [\`docs/guides/domain-modeling.md\`](../blob/main/docs/guides/domain-modeling.md) — the layering rules this codebase follows\n`,
-  );
-
-  out.push(
-    `---\n\n**Complexity:** ${complexity.label} — ${complexity.hint}\n\n**New to the project?** Comment to claim this issue before starting, so two people do not build the same thing. Questions on the issue are welcome and are not a sign you should not be working on it.\n`,
-  );
+  out.push(`---\n\n**Deliverable:** ${issue.deliverables}\n`);
 
   return out.join("\n");
 }
@@ -263,7 +300,7 @@ export function renderIssueTitle(issue) {
 /** Labels for an issue, derived from its phase, layer and complexity. */
 export function labelsFor(issue) {
   const layer = layerOf(issue.filesAffected);
-  const labels = [`phase-${issue.phase}`];
+  const labels = [`phase-${issue.phase}`, complexityLabel(waveComplexityOf(issue.complexity))];
 
   const layerLabel = {
     "domain-entity": "domain",
@@ -286,7 +323,8 @@ export function labelsFor(issue) {
   ) {
     labels.push("security");
   }
-  if (issue.complexity === "S" && issue.dependencies.length <= 1) labels.push("good first issue");
+  if (["XS", "S"].includes(issue.complexity) && issue.dependencies.length <= 1)
+    labels.push("good first issue");
   if (/stellar|anchor|ledger|on-chain/i.test(`${issue.title} ${issue.description}`))
     labels.push("stellar");
 

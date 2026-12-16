@@ -77,6 +77,20 @@ usable by both humans and machine clients.
 
 ---
 
+### Issue 225A — Authenticate requests from the access token
+**Description:** Add the principal plugin the HTTP layer is still waiting for: a Fastify hook that reads the bearer access token, verifies it with the sessions context's `TokenSigner.verify`, rejects revoked sessions, and sets `request.principal`. Then remove every place that takes the caller's identity or tenant from a client-supplied header (`x-user-id`, `x-actor-id`, `x-organization-id`, `x-org-id`): `apps/api/src/routes/audit.ts`, `apps/api/src/routes/policy.ts`, `apps/api/src/plugins/rate-limit.ts`, `packages/authorization/interface/admin-roles.routes.ts` and `packages/governance/interface/http/compliance-case-routes.ts`. This closes pen-test finding F-02 (docs/security/pen-test-findings-2026.md).
+**Objective:** Make every protected route act on an identity the server verified, rather than one the client asserted in a header.
+**Acceptance Criteria:** A request without a valid, unexpired, unrevoked access token gets 401 from every protected route; a request that sends `x-user-id` or `x-organization-id` with a valid token for a different user still acts only as the token's user; the access token carries no organization, so the organization comes from the route (or one documented header) and is accepted only when the authenticated user is an active member of it, otherwise the response is the same as for an unknown organization; `createResolvePrincipalHook` (packages/authorization) runs after this hook so permission guards see the verified principal; no client-supplied identity header is read anywhere in `apps/api/src` or a package's `interface/` code.
+**Dependencies:** 225, Phase 05 use cases
+**Estimated Complexity:** L
+**Files Affected:** `apps/api/src/plugins/authenticate.ts`, `apps/api/src/app.ts`, `apps/api/src/routes/audit.ts`, `apps/api/src/routes/policy.ts`, `apps/api/src/plugins/rate-limit.ts`, `packages/authorization/interface/admin-roles.routes.ts`, `packages/governance/interface/http/compliance-case-routes.ts`
+**Tests Required:** Unit tests for the hook (missing, malformed, expired, revoked and valid tokens); Supertest integration tests proving each formerly header-trusting route ignores spoofed identity headers and refuses an organization the user is not a member of.
+**Documentation Required:** Update `docs/security/pen-test-findings-2026.md` (F-02 resolved), the "Known limitations" notes in `docs/guides/governance.md`, and `docs/security/authentication-flows.md` with how a request becomes a principal.
+**Educational Notes:** Every `x-user-id` read is a place where the client decides who it is. The useful test is not "a valid token works" but "a valid token plus a spoofed header still acts as the token's user".
+**Deliverables:** Verified-principal authentication across the API, with no identity taken from client headers.
+
+---
+
 ### Issue 226 — Identity & credentials routes
 **Description:** Implement REST routes for registration, email verification, profile read/update, password change, and account recovery, wired to Phase 02–04 use cases via Issue 225's pattern, under `/v1/identity` and `/v1/credentials`.
 **Objective:** Expose the platform's first bounded contexts to real HTTP clients.
@@ -91,17 +105,31 @@ usable by both humans and machine clients.
 
 ---
 
-### Issue 227 — Sessions & MFA routes
-**Description:** Implement login, logout, refresh, session-list/revoke, and MFA enrollment/challenge/verify routes wired to Phase 05–06 use cases, under `/v1/sessions` and `/v1/mfa`.
-**Objective:** Expose authentication and MFA flows over HTTP with the same contract discipline as Issue 226.
-**Acceptance Criteria:** Same bar as Issue 226; additionally, login/refresh routes set/read tokens per the transport convention already established in Phase 05 (cookie or bearer, per that phase's decision), not reinvented here.
-**Dependencies:** 225, 226, Phase 05 use cases, Phase 06 use cases
+### Issue 227 — Session management routes
+**Description:** Add the session-management routes still missing from `apps/api/src/routes/auth.ts`: list the caller's active sessions, revoke one session, and "log out everywhere", wired to the Phase 05 session use cases. Login, refresh and logout already exist under `/auth` and are not part of this issue.
+**Objective:** Let a user see and end their own sessions over HTTP, with the same contract discipline as Issue 226.
+**Acceptance Criteria:** Each route is validated (Issue 224), documented in OpenAPI (Issue 222), and returns the standard error shape (Issue 223) on failure; a user can only list and revoke their own sessions, and revoking another user's session id is indistinguishable from an unknown id; after "log out everywhere" every previously issued refresh token is rejected; integration tests cover success and each documented error path per route.
+**Dependencies:** 225A, 226, Phase 05 use cases
+**Estimated Complexity:** M
+**Files Affected:** `apps/api/src/routes/sessions.ts`, `apps/api/src/composition/register-routes.ts`, `apps/api/src/routes/schemas/`
+**Tests Required:** Supertest integration tests per route, including revoking a session that belongs to someone else and reusing a refresh token after "log out everywhere".
+**Documentation Required:** OpenAPI paths for the session routes.
+**Educational Notes:** Making "not yours" look exactly like "does not exist" is what stops session ids from being enumerated; the test for it is the important one.
+**Deliverables:** Live, tested session-management REST routes.
+
+---
+
+### Issue 227A — MFA routes and the MFA step of login
+**Description:** Add the MFA routes (TOTP enrollment and confirmation, backup-code generation, and the challenge/verify step) wired to the Phase 06 use cases, and finish `POST /auth/login`, which today answers `NOT_IMPLEMENTED` ("MFA login is not yet supported") whenever `AuthenticateWithPassword` returns an MFA-flow result.
+**Objective:** Make multi-factor authentication usable end to end over HTTP, so an account with MFA enabled can actually sign in.
+**Acceptance Criteria:** A login for an account with MFA enabled returns a short-lived challenge instead of tokens, and tokens are issued only after the challenge is verified with a valid TOTP or backup code; a challenge cannot be replayed or used after it expires; failed verifications count towards the existing MFA lockout; each route is validated (Issue 224), documented in OpenAPI (Issue 222), and returns the standard error shape (Issue 223); the `NOT_IMPLEMENTED` branch in `apps/api/src/routes/auth.ts` is removed.
+**Dependencies:** 225A, 226, 227, Phase 06 use cases
 **Estimated Complexity:** L
-**Files Affected:** `packages/sessions/interface/routes/*.ts`, `packages/mfa/interface/routes/*.ts`
-**Tests Required:** Supertest integration tests per route including token-handling edge cases.
-**Documentation Required:** OpenAPI paths for both contexts.
-**Educational Notes:** N/A (pattern reuse).
-**Deliverables:** Live, tested sessions and MFA REST routes.
+**Files Affected:** `apps/api/src/routes/auth.ts`, `apps/api/src/routes/mfa.ts`, `apps/api/src/composition/register-routes.ts`, `apps/api/src/routes/schemas/`
+**Tests Required:** Supertest integration tests for enrollment, a full login with MFA (challenge then verify), replaying a used challenge, an expired challenge, and lockout after repeated wrong codes.
+**Documentation Required:** OpenAPI paths for the MFA routes and an update to `docs/security/authentication-flows.md` describing the two-step login.
+**Educational Notes:** The challenge is a bearer credential in its own right: it must be single-use, short-lived and bound to the user who passed the password step, or it becomes a way around the second factor.
+**Deliverables:** Live, tested MFA REST routes and a working MFA login.
 
 ---
 
@@ -119,17 +147,17 @@ usable by both humans and machine clients.
 
 ---
 
-### Issue 229 — Verification & governance routes
-**Description:** Implement routes for verification-workflow submission/status/review and governance admin operations (org policy, admin actions), wired to Phase 08–09 use cases, under `/v1/verification` and `/v1/governance`.
-**Objective:** Expose the platform's workflow-heavy contexts over HTTP.
-**Acceptance Criteria:** Same bar as Issue 226; routes involving file/evidence upload (verification) use the transport pattern already established in Phase 08, not a new one invented here.
-**Dependencies:** 225, Phase 08 use cases, Phase 09 use cases
-**Estimated Complexity:** L
-**Files Affected:** `packages/verification/interface/routes/*.ts`, `packages/governance/interface/routes/*.ts`
-**Tests Required:** Supertest integration tests per route.
-**Documentation Required:** OpenAPI paths for both contexts.
-**Educational Notes:** N/A (pattern reuse).
-**Deliverables:** Live, tested verification and governance REST routes.
+### Issue 229 — Secure the verification routes
+**Description:** The verification and governance routes exist (`apps/api/src/routes/verification.ts`, `apps/api/src/routes/policy.ts`, `packages/governance/interface/http/compliance-case-routes.ts`), but the verification routes are not safe to expose: `POST /verification` accepts unauthenticated requests and takes the organization from the request body (pen-test F-03), and the review-queue routes grant the reviewer role to any request whose `Authorization` header contains the substring "reviewer" (pen-test F-01, previously tracked in #319). Put them behind the principal from Issue 225A and authorize reviewers through RBAC.
+**Objective:** Make the verification workflow callable only by authenticated users acting within their own organization, with review rights granted by permissions rather than by a string in a header.
+**Acceptance Criteria:** Every verification route rejects an unauthenticated request with 401; a request's organization comes from the authenticated principal's membership, never from the body, and a body that names another organization is rejected; claiming and deciding review-queue cases requires a `verification:review` permission checked with `requirePermission`, and an `Authorization` header containing "reviewer" grants nothing; same validation, error-shape and OpenAPI bar as Issue 226.
+**Dependencies:** 225A, 226
+**Estimated Complexity:** M
+**Files Affected:** `apps/api/src/routes/verification.ts`, `apps/api/src/composition/register-routes.ts`, `packages/authorization/infrastructure/seed/seed-default-roles.ts`
+**Tests Required:** Supertest integration tests: unauthenticated submission, a body naming another organization, a non-reviewer whose `Authorization` header contains "reviewer", and a real reviewer claiming and deciding a case.
+**Documentation Required:** Mark F-01 and F-03 resolved in `docs/security/pen-test-findings-2026.md`.
+**Educational Notes:** F-01 is a classic: an authorization decision made from attacker-controlled text. Permissions checked against a verified principal remove the whole class, not just this instance.
+**Deliverables:** Authenticated, tenant-scoped verification routes with RBAC-based reviewer rights.
 
 ---
 

@@ -1,0 +1,155 @@
+/**
+ * Brings existing open roadmap issues in line with the current roadmap and issue template.
+ *
+ *     node scripts/issues/sync.mjs                 # dry run: lists what would change
+ *     node scripts/issues/sync.mjs --only 371      # one issue
+ *     node scripts/issues/sync.mjs --execute
+ *
+ * `push.mjs` creates issues and never touches them again, so a template change or a corrected
+ * roadmap entry never reached the issues already on GitHub. This script re-renders each open issue
+ * whose title carries a roadmap id and updates, only where they differ:
+ *
+ * - the body, rendered with the issue's own number so its "Closes #N" line is exact;
+ * - the title, when the roadmap entry was renamed;
+ * - the Wave complexity label, replacing any other `complexity: *` label. Other labels are left
+ *   alone, since maintainers add labels by hand.
+ *
+ * Closed issues are never touched. Issues without a roadmap id (bugs, chores) are listed and
+ * skipped: they are written by hand.
+ */
+import { spawnSync } from "node:child_process";
+
+import { loadRoadmap } from "./roadmap.mjs";
+import { complexityLabel, renderIssueBody, renderIssueTitle, waveComplexityOf } from "./render.mjs";
+
+const REPO = "Kyvera-Labs/verixa";
+
+/** Pause between edits. Comfortably under GitHub's secondary limits. */
+const DELAY_MS = 2000;
+
+function gh(args, { input } = {}) {
+  const result = spawnSync("gh", args, {
+    encoding: "utf8",
+    shell: false,
+    input,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(`gh ${args.slice(0, 3).join(" ")} failed:\n${result.stderr || result.stdout}`);
+  }
+  return result.stdout;
+}
+
+function parseArgs(argv) {
+  const args = { execute: false, only: null };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--execute") args.execute = true;
+    if (argv[i] === "--only") args.only = Number.parseInt(argv[i + 1], 10);
+  }
+  return args;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Line endings and trailing space differ between what GitHub stores and what we render. */
+const normalise = (text) => text.replace(/\r\n/g, "\n").trim();
+
+async function main() {
+  const { execute, only } = parseArgs(process.argv.slice(2));
+  const { issues, phases } = await loadRoadmap();
+  const byId = new Map(issues.map((issue) => [issue.id, issue]));
+
+  const all = JSON.parse(
+    gh([
+      "issue",
+      "list",
+      "--repo",
+      REPO,
+      "--state",
+      "all",
+      "--limit",
+      "1000",
+      "--json",
+      "number,title,state,body,labels",
+    ]),
+  );
+
+  // Every roadmap id that has an issue, open or closed, so dependencies link to real numbers.
+  const numbers = {};
+  for (const issue of all) {
+    const match = /^\[(\d{3}[A-D]?)\]/.exec(issue.title);
+    if (match) numbers[match[1]] = issue.number;
+  }
+
+  const open = all
+    .filter((issue) => issue.state === "OPEN")
+    .filter((issue) => only === null || issue.number === only)
+    .sort((a, b) => a.number - b.number);
+
+  const changes = [];
+  const skipped = [];
+  for (const issue of open) {
+    const id = /^\[(\d{3}[A-D]?)\]/.exec(issue.title)?.[1];
+    const entry = id ? byId.get(id) : undefined;
+    if (!entry) {
+      skipped.push(issue);
+      continue;
+    }
+
+    const body = renderIssueBody(entry, phases.get(entry.phase), numbers, issue.number);
+    const title = renderIssueTitle(entry);
+    const wanted = complexityLabel(waveComplexityOf(entry.complexity));
+    const current = issue.labels.map((label) => label.name);
+    const staleComplexity = current.filter((l) => l.startsWith("complexity: ") && l !== wanted);
+
+    const change = {
+      number: issue.number,
+      title,
+      body: normalise(issue.body) !== normalise(body) ? body : null,
+      retitle: issue.title !== title,
+      addLabel: current.includes(wanted) ? null : wanted,
+      removeLabels: staleComplexity,
+    };
+    if (change.body || change.retitle || change.addLabel || change.removeLabels.length > 0) {
+      changes.push(change);
+    }
+  }
+
+  process.stdout.write(
+    `Open issues:          ${String(open.length)}\n` +
+      `To update:            ${String(changes.length)}\n` +
+      `Without roadmap id:   ${String(skipped.length)} (written by hand, not touched)\n` +
+      `Mode:                 ${execute ? "EXECUTE: issues will be edited" : "DRY RUN: nothing will be edited"}\n\n`,
+  );
+
+  for (const [index, change] of changes.entries()) {
+    const what = [
+      change.body ? "body" : null,
+      change.retitle ? "title" : null,
+      change.addLabel ? `+${change.addLabel}` : null,
+      ...change.removeLabels.map((label) => `-${label}`),
+    ].filter(Boolean);
+    const position = `[${String(index + 1).padStart(3)}/${String(changes.length)}]`;
+    process.stdout.write(
+      `${position} #${String(change.number)} ${change.title}: ${what.join(", ")}\n`,
+    );
+    if (!execute) continue;
+
+    const args = ["issue", "edit", String(change.number), "--repo", REPO];
+    if (change.retitle) args.push("--title", change.title);
+    if (change.addLabel) args.push("--add-label", change.addLabel);
+    for (const label of change.removeLabels) args.push("--remove-label", label);
+    if (change.body) args.push("--body-file", "-");
+    gh(args, { input: change.body ?? undefined });
+    await sleep(DELAY_MS);
+  }
+
+  if (skipped.length > 0) {
+    process.stdout.write(`\nNot touched (no roadmap id):\n`);
+    for (const issue of skipped)
+      process.stdout.write(`  #${String(issue.number)} ${issue.title}\n`);
+  }
+  if (!execute) process.stdout.write(`\nDry run complete. Add --execute to apply.\n`);
+}
+
+await main();

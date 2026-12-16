@@ -29,6 +29,9 @@ const STATE_PATH = join(REPO_ROOT, "build", "issues", "pushed.json");
 const DELAY_MS = 3000;
 
 const LABEL_COLOURS = {
+  "complexity: trivial": "C2E0C6",
+  "complexity: medium": "FBCA04",
+  "complexity: high": "D93F0B",
   "phase-01": "0E8A16",
   "phase-02": "0E8A16",
   "phase-03": "0E8A16",
@@ -67,6 +70,9 @@ const LABEL_COLOURS = {
 };
 
 const LABEL_DESCRIPTIONS = {
+  "complexity: trivial": "Drips Wave: 100 points. Small, clearly bounded change",
+  "complexity: medium": "Drips Wave: 150 points. Standard feature touching several parts",
+  "complexity: high": "Drips Wave: 200 points. Integration or architectural change",
   domain: "Domain modeling: entities and value objects",
   "use-case": "Application-layer orchestration",
   infrastructure: "Adapters, persistence, external integrations",

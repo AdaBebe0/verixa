@@ -47,6 +47,20 @@ defined in Phase 02, validated against the contract test suite from Issue 031.
 
 ---
 
+### Issue 043A — Database constraint for partial person names
+**Description:** `users.given_name` and `users.family_name` are independently nullable, so the database accepts a family name with no given name, a state the domain's `PersonName` cannot represent (recorded as "one known gap" in `docs/guides/database.md`). Add a hand-written `CHECK` constraint in a new migration so the two are either both null or both set, and confirm the schema drift check in CI accepts a constraint Prisma cannot model.
+**Objective:** Make the database refuse a row the domain could never load, instead of failing later in `User.reconstitute`.
+**Acceptance Criteria:** A new migration adds the `CHECK` constraint; inserting a family name without a given name fails with a constraint violation that the repository error mapping (Issue 056) turns into a domain error; existing valid rows and the seed script are unaffected; the CI drift check (Issue 058) still passes with the hand-written constraint in place.
+**Dependencies:** 043, 056, 058
+**Estimated Complexity:** S
+**Files Affected:** `packages/database/prisma/migrations/`, `packages/identity/infrastructure/persistence/prisma-user-repository.ts`, `docs/guides/database.md`
+**Tests Required:** Integration test against real Postgres inserting each invalid combination; the existing repository contract suite still passes.
+**Documentation Required:** Replace the "one known gap" paragraph in `docs/guides/database.md` with how the constraint works and why it lives outside the Prisma schema.
+**Educational Notes:** Some invariants can only be enforced in the database when the ORM's schema language cannot express them; the cost is a migration Prisma does not manage, so the doc must say so loudly.
+**Deliverables:** Enforced name-pair constraint with a passing drift check.
+
+---
+
 ### Issue 044 — `organizations` & `organization_memberships` tables
 **Description:** Prisma models for Issues 024–025: unique slug constraint, composite unique `(userId, organizationId)` for active memberships, foreign keys with `onDelete` policy decided explicitly.
 **Objective:** Persist organization aggregates and their relationship to users.
