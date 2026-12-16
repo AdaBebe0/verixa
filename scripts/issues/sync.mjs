@@ -27,17 +27,26 @@ const REPO = "Kyvera-Labs/verixa";
 /** Pause between edits. Comfortably under GitHub's secondary limits. */
 const DELAY_MS = 2000;
 
+/** Attempts per `gh` call. Every edit here is idempotent, so retrying one is always safe. */
+const ATTEMPTS = 4;
+
 function gh(args, { input } = {}) {
-  const result = spawnSync("gh", args, {
-    encoding: "utf8",
-    shell: false,
-    input,
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  if (result.status !== 0) {
-    throw new Error(`gh ${args.slice(0, 3).join(" ")} failed:\n${result.stderr || result.stdout}`);
+  let failure = "";
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const result = spawnSync("gh", args, {
+      encoding: "utf8",
+      shell: false,
+      input,
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    if (result.status === 0) return result.stdout;
+    failure = result.stderr || result.stdout || String(result.error ?? "");
+    if (attempt < ATTEMPTS) {
+      // Synchronous back-off: 5s, 10s, 15s. Network drops here last seconds to minutes.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 5000);
+    }
   }
-  return result.stdout;
+  throw new Error(`gh ${args.slice(0, 3).join(" ")} failed:\n${failure}`);
 }
 
 function parseArgs(argv) {
@@ -122,6 +131,7 @@ async function main() {
       `Mode:                 ${execute ? "EXECUTE: issues will be edited" : "DRY RUN: nothing will be edited"}\n\n`,
   );
 
+  const failed = [];
   for (const [index, change] of changes.entries()) {
     const what = [
       change.body ? "body" : null,
@@ -140,8 +150,24 @@ async function main() {
     if (change.addLabel) args.push("--add-label", change.addLabel);
     for (const label of change.removeLabels) args.push("--remove-label", label);
     if (change.body) args.push("--body-file", "-");
-    gh(args, { input: change.body ?? undefined });
+    try {
+      gh(args, { input: change.body ?? undefined });
+    } catch (error) {
+      // Keep going: one unreachable issue should not leave the rest stale. A re-run picks up
+      // whatever is still different.
+      failed.push(change.number);
+      process.stdout.write(
+        `  FAILED #${String(change.number)}: ${String(error.message).split("\n").pop()}\n`,
+      );
+    }
     await sleep(DELAY_MS);
+  }
+
+  if (failed.length > 0) {
+    process.stdout.write(
+      `\n${String(failed.length)} edit(s) failed: ${failed.map((n) => `#${String(n)}`).join(" ")}. Re-run to retry them.\n`,
+    );
+    process.exitCode = 1;
   }
 
   if (skipped.length > 0) {
