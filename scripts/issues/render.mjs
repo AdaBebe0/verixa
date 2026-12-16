@@ -215,11 +215,19 @@ function exampleCommit(issue, layer, pkg) {
  * `issueNumbers` maps roadmap ids to GitHub issue numbers, so dependencies become clickable links.
  * `selfNumber` is this issue's own number when it is already known (when an existing issue is
  * re-rendered), so the "Closes #N" line a pull request must contain can be given exactly.
+ * `levelOverride` is the complexity level a maintainer set on the issue's label; when given, it
+ * wins over the roadmap estimate, so the body always agrees with the label.
  */
-export function renderIssueBody(issue, phase, issueNumbers = {}, selfNumber = undefined) {
+export function renderIssueBody(
+  issue,
+  phase,
+  issueNumbers = {},
+  selfNumber = undefined,
+  levelOverride = undefined,
+) {
   const layer = layerOf(issue.filesAffected);
   const pkg = packageOf(issue.filesAffected);
-  const level = waveComplexityOf(issue.complexity);
+  const level = WAVE_COMPLEXITY[levelOverride] ? levelOverride : waveComplexityOf(issue.complexity);
   const complexity = WAVE_COMPLEXITY[level];
   const exemplars = EXEMPLARS[layer] ?? EXEMPLARS.general;
   const checklist = toChecklist(issue.acceptanceCriteria);

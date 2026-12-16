@@ -12,8 +12,9 @@
  *
  * - the body, rendered with the issue's own number so its "Closes #N" line is exact;
  * - the title, when the roadmap entry was renamed;
- * - the Wave complexity label, replacing any other `complexity: *` label. Other labels are left
- *   alone, since maintainers add labels by hand.
+ * - the Wave complexity label, only on issues that have none yet. A complexity label a maintainer
+ *   set by hand is never changed, and the body's Complexity line is rendered to match it. Other
+ *   labels are left alone too.
  *
  * Closed issues are never touched. Issues without a roadmap id (bugs, chores) are listed and
  * skipped: they are written by hand.
@@ -24,6 +25,9 @@ import { loadRoadmap, roadmapIdOf } from "./roadmap.mjs";
 import { complexityLabel, renderIssueBody, renderIssueTitle, waveComplexityOf } from "./render.mjs";
 
 const REPO = "Kyvera-Labs/verixa";
+
+/** Prefix of the Drips Wave complexity labels. */
+const COMPLEXITY_PREFIX = "complexity: ";
 
 /** Pause between edits. Comfortably under GitHub's secondary limits. */
 const DELAY_MS = 2000;
@@ -98,6 +102,7 @@ async function main() {
 
   const changes = [];
   const skipped = [];
+  const ambiguous = [];
   for (const issue of open) {
     const id = roadmapIdOf(issue);
     const entry = id ? byId.get(id) : undefined;
@@ -106,19 +111,26 @@ async function main() {
       continue;
     }
 
-    const body = renderIssueBody(entry, phases.get(entry.phase), numbers, issue.number);
+    // A complexity label a maintainer set by hand always wins: sync never changes it, and the
+    // body is rendered to match it. The roadmap estimate only labels issues that have none.
+    const current = issue.labels.map((label) => label.name);
+    const labelled = current
+      .filter((name) => name.startsWith(COMPLEXITY_PREFIX))
+      .map((name) => name.slice(COMPLEXITY_PREFIX.length));
+    if (labelled.length > 1) ambiguous.push(issue);
+    const level = labelled.length === 1 ? labelled[0] : undefined;
+
+    const body = renderIssueBody(entry, phases.get(entry.phase), numbers, issue.number, level);
     const title = renderIssueTitle(entry);
     const wanted = complexityLabel(waveComplexityOf(entry.complexity));
-    const current = issue.labels.map((label) => label.name);
-    const staleComplexity = current.filter((l) => l.startsWith("complexity: ") && l !== wanted);
 
     const change = {
       number: issue.number,
       title,
       body: normalise(issue.body) !== normalise(body) ? body : null,
       retitle: issue.title !== title,
-      addLabel: current.includes(wanted) ? null : wanted,
-      removeLabels: staleComplexity,
+      addLabel: labelled.length === 0 ? wanted : null,
+      removeLabels: [],
     };
     if (change.body || change.retitle || change.addLabel || change.removeLabels.length > 0) {
       changes.push(change);
@@ -169,6 +181,15 @@ async function main() {
       `\n${String(failed.length)} edit(s) failed: ${failed.map((n) => `#${String(n)}`).join(" ")}. Re-run to retry them.\n`,
     );
     process.exitCode = 1;
+  }
+
+  if (ambiguous.length > 0) {
+    process.stdout.write(`
+More than one complexity label (left as they are; a maintainer should keep one):
+`);
+    for (const issue of ambiguous)
+      process.stdout.write(`  #${String(issue.number)} ${issue.title}
+`);
   }
 
   if (skipped.length > 0) {

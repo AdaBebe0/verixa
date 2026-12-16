@@ -72,15 +72,18 @@ points a contributor earns when the pull request is merged, so it has to match t
 | M                | `complexity: medium`  | 150    |
 | L, XL            | `complexity: high`    | 200    |
 
-If an estimate is wrong, fix it in the roadmap file and run `sync.mjs`, rather than relabelling
-the issue by hand: the next sync would put the old label back.
+To change an issue's complexity, change its label on GitHub at any time. A label a maintainer
+set is never overwritten: `sync.mjs` only labels issues that have no complexity label yet, and it
+renders the body's Complexity line from whichever label the issue carries. If an issue ends up
+with two complexity labels, sync leaves them alone and lists the issue, and the Wave issue link
+check fails until one is removed.
 
 ## What `sync.mjs` changes
 
 `push.mjs` creates issues and never edits them, so template changes and roadmap corrections
-never reached issues already on GitHub. `sync.mjs` re-renders every **open** issue whose title
-carries a roadmap id and updates its body, its title (when the entry was renamed) and its
-complexity label, only where they differ. It never touches closed issues, other labels, or issues
+never reached issues already on GitHub. `sync.mjs` re-renders every **open** issue that
+carries a roadmap id and updates its body and its title (when the entry was renamed), only where
+they differ, and adds a complexity label to issues that have none. It never touches closed issues, other labels, or issues
 without a roadmap id (bugs and chores, which are written by hand). Like `push.mjs`, it is a dry
 run unless `--execute` is given.
 
