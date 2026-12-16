@@ -1,0 +1,56 @@
+name: Wave issue link
+
+# Every contributor pull request must close an issue that was assigned to its
+# author and carries a `complexity: *` label (the Drips Wave points). The rules
+# and why they exist are in infra/ci/check-wave-pr.mjs and CONTRIBUTING.md
+# ("Working on a Drips Wave issue").
+#
+# Maintainers, bots and pull requests labelled `no-issue` are exempt. Only
+# someone with write access can add that label.
+#
+# The check runs main's copy of the script (the pull request's base commit),
+# never the pull request's, so a pull request cannot edit the rule it is
+# checked against. Nothing from the pull request is checked out or run: the
+# script only reads the pull request event and the referenced issues.
+#
+# `edited`, `labeled` and `unlabeled` are included so adding `Closes #N` to
+# the description, or a maintainer adding `no-issue`, re-runs it at once.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: wave-issue-link-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  wave-issue-link:
+    name: Wave issue link
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out main's copy of the check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: infra/ci
+          sparse-checkout-cone-mode: true
+
+      - name: Check the linked issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f infra/ci/check-wave-pr.mjs ]; then
+            # Only the pull request that adds the check reaches this branch:
+            # its base commit predates the script.
+            echo "::warning::main has no infra/ci/check-wave-pr.mjs yet; skipping."
+            exit 0
+          fi
+          node infra/ci/check-wave-pr.mjs
