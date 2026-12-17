@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { buildApp } from "../app.js";
 import type { Container } from "../composition-root.js";
+
 import type { OpenApiDocument } from "./openapi.js";
 
 function collectRefs(node: unknown, refs: string[] = []): string[] {
