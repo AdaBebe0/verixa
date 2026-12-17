@@ -3,7 +3,10 @@
   "compilerOptions": {
     "rootDir": "..",
     "noEmit": true,
-    "allowJs": true
+    "allowJs": true,
+    "paths": {
+      "@verixa/shared-kernel": ["../packages/shared-kernel/index.ts"]
+    }
   },
   "include": [
     "integration/**/*",
