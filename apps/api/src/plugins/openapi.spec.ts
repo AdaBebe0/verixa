@@ -32,8 +32,6 @@ describe("OpenAPI 3.1 specification generation", () => {
     identity: {},
     authorization: {},
     audit: {},
-    governance: {},
-    governancePolicies: {},
   } as unknown as Container;
   const app = buildApp({ container });
 

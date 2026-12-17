@@ -28,4 +28,7 @@ jobs:
         run: pnpm --filter @verixa/api^... run build
 
       - name: Verify OpenAPI 3.1 spec and check for drift against docs/api/openapi.json
-        run: pnpm --filter @verixa/api exec vitest run src/plugins/openapi.spec.ts
+        run: |
+          pnpm --filter @verixa/api exec tsx src/openapi/generate.ts
+          git diff --exit-code docs/api/openapi.json
+          pnpm --filter @verixa/api exec vitest run src/plugins/openapi.spec.ts

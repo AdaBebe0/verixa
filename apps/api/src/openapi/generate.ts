@@ -10,8 +10,6 @@ async function main(): Promise<void> {
     identity: {},
     authorization: {},
     audit: {},
-    governance: {},
-    governancePolicies: {},
   } as unknown as Container;
 
   const app = buildApp({ container });
