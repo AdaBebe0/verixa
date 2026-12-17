@@ -181,4 +181,21 @@ describe("PluginRegistry", () => {
     expect(receivedEvents).toEqual(["user-42"]);
     expect(sentMessages).toEqual([{ recipient: "#alerts", body: "User created" }]);
   });
+
+  it("rejects duplicate plugin names and handles plugins with optional hooks omitted", async () => {
+    const registry = new PluginRegistry({
+      eventPublisher: new InMemoryEventPublisher(),
+      logger: createMockLogger(),
+      registerNotificationChannel: vi.fn(),
+    });
+
+    const minimal: VerixaPlugin = { name: "minimal-plugin" };
+    await registry.register(minimal);
+    await expect(registry.register({ name: "minimal-plugin" })).rejects.toThrow(
+      'Plugin "minimal-plugin" is already registered.',
+    );
+
+    await expect(registry.runOnRequest({ method: "GET", path: "/health" })).resolves.toBeUndefined();
+    await expect(registry.runOnDomainEvent(new TestDomainEvent("user-3"))).resolves.toBeUndefined();
+  });
 });
