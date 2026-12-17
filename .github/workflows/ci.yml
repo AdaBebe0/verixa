@@ -106,6 +106,18 @@ jobs:
       - name: Validate OpenAPI contract
         run: npx --yes @redocly/cli@2.53.3 lint --extends minimal apps/api/openapi/openapi.yaml
 
+      # Regenerate the Postman collection from the OpenAPI contract on every CI
+      # run so the downloadable artifact stays in sync whenever openapi.yaml changes.
+      - name: Generate Postman collection
+        run: pnpm postman:generate
+
+      - name: Upload Postman collection artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postman-collection
+          path: docs/api/*.json
+          retention-days: 30
+
       # Proves the migration pipeline actually works end to end against a
       # real Postgres: Prisma connects using DATABASE_URL, creates its
       # _prisma_migrations tracking table, and applies every migration in
