@@ -2,7 +2,7 @@
 
 Every mechanism built in Modules 1–4 — password verification, session/token issuance, MFA challenges, and authorization checks — has a corresponding brute-force or resource-exhaustion surface. Rate limiting is not a standalone feature bolted on at the edge; it is the generic abuse-prevention layer that protects every earlier module.
 
-> **Algorithm deep-dive:** This capstone focuses on *which* rate-limiting strategy protects *which* authentication surface and *why*. For the token-bucket algorithm, Redis Lua atomicity, and implementation walkthrough, see Issue 300's deep-dive tutorial (`designing-a-rate-limiter.md`, tracked in `#318`) and [`docs/guides/rate-limiting.md`](../../rate-limiting.md).
+> **Algorithm deep-dive:** This capstone focuses on _which_ rate-limiting strategy protects _which_ authentication surface and _why_. For the token-bucket algorithm, Redis Lua atomicity, and implementation walkthrough, see Issue 300's deep-dive tutorial (`designing-a-rate-limiter.md`, tracked in `#318`) and [`docs/guides/rate-limiting.md`](../../rate-limiting.md).
 
 ## Why one rate limit is never enough
 
