@@ -195,7 +195,11 @@ describe("PluginRegistry", () => {
       'Plugin "minimal-plugin" is already registered.',
     );
 
-    await expect(registry.runOnRequest({ method: "GET", path: "/health" })).resolves.toBeUndefined();
-    await expect(registry.runOnDomainEvent(new TestDomainEvent("user-3"))).resolves.toBeUndefined();
+    await expect(
+      registry.runOnRequest({ method: "GET", path: "/health" }),
+    ).resolves.toBeUndefined();
+    await expect(
+      registry.runOnDomainEvent(new TestDomainEvent("user-3")),
+    ).resolves.toBeUndefined();
   });
 });
