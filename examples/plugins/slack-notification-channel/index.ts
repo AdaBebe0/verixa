@@ -169,22 +169,22 @@ export function createSlackNotificationPlugin(
       return;
     }
 
-    const eventTypes = options.eventTypes ?? [
+    const eventNames = options.eventTypes ?? [
       "identity.user_registered",
       "verification.email_requested",
       "credentials.password_reset_requested",
       "mfa.challenge_issued",
     ];
 
-    for (const eventType of eventTypes) {
-      publisher.subscribe(eventType, async (event: DomainEvent) => {
+    for (const eventName of eventNames) {
+      publisher.subscribe(eventName, async (event: DomainEvent) => {
         try {
           const result = await send({
-            id: event.eventId,
+            id: `${event.eventName}:${event.aggregateId}:${event.occurredAt.toISOString()}`,
             recipient: defaultWebhookUrl,
             channel: "webhook",
-            subject: `Verixa Event: ${event.eventType}`,
-            body: `Aggregate ${event.aggregateId} triggered ${event.eventType} at ${event.occurredAt.toISOString()}`,
+            subject: `Verixa Event: ${event.eventName}`,
+            body: `Aggregate ${event.aggregateId} triggered ${event.eventName} at ${event.occurredAt.toISOString()}`,
           });
 
           if (!result.ok && options.onError !== undefined) {

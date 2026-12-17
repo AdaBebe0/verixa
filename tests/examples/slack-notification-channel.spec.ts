@@ -7,8 +7,7 @@ import {
 } from "../../examples/plugins/slack-notification-channel/index.js";
 
 class TestUserRegisteredEvent extends BaseDomainEvent {
-  readonly eventType = "identity.user_registered";
-  readonly aggregateType = "User";
+  readonly eventName = "identity.user_registered";
 
   constructor(aggregateId: string) {
     super(aggregateId);
@@ -20,13 +19,13 @@ describe("Slack notification channel example plugin", () => {
     const publisher = new InMemoryEventPublisher();
     const builtInEvents: string[] = [];
     publisher.subscribe("identity.user_registered", (event) => {
-      builtInEvents.push(event.eventId);
+      builtInEvents.push(event.aggregateId);
     });
 
     const deliveredPayloads: Array<{ url: string; body: string }> = [];
-    const fetchMock: FetchLike = vi.fn(async (url, init) => {
+    const fetchMock = vi.fn<FetchLike>((url, init) => {
       deliveredPayloads.push({ url, body: init?.body ?? "" });
-      return { ok: true, status: 200, statusText: "OK" };
+      return Promise.resolve({ ok: true, status: 200, statusText: "OK" });
     });
 
     const plugin = createSlackNotificationPlugin({
@@ -38,7 +37,7 @@ describe("Slack notification channel example plugin", () => {
     const event = new TestUserRegisteredEvent("user-123");
     await publisher.publish(event);
 
-    expect(builtInEvents).toEqual([event.eventId]);
+    expect(builtInEvents).toEqual(["user-123"]);
     expect(deliveredPayloads).toHaveLength(1);
     expect(deliveredPayloads[0]?.url).toBe("https://hooks.slack.com/services/T000/B000/TEST");
     expect(deliveredPayloads[0]?.body).toContain("identity.user_registered");
@@ -49,14 +48,16 @@ describe("Slack notification channel example plugin", () => {
     const publisher = new InMemoryEventPublisher();
     const builtInEvents: string[] = [];
     publisher.subscribe("identity.user_registered", (event) => {
-      builtInEvents.push(event.eventId);
+      builtInEvents.push(event.aggregateId);
     });
 
-    const fetchMock: FetchLike = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-    }));
+    const fetchMock = vi.fn<FetchLike>(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+      }),
+    );
 
     const plugin = createSlackNotificationPlugin({
       webhookUrl: "https://hooks.slack.com/services/T000/B000/TEST",
@@ -68,7 +69,7 @@ describe("Slack notification channel example plugin", () => {
     const event = new TestUserRegisteredEvent("user-456");
     await publisher.publish(event);
 
-    expect(builtInEvents).toEqual([event.eventId]);
+    expect(builtInEvents).toEqual(["user-456"]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -76,15 +77,17 @@ describe("Slack notification channel example plugin", () => {
     const publisher = new InMemoryEventPublisher();
     const builtInEvents: string[] = [];
     publisher.subscribe("identity.user_registered", (event) => {
-      builtInEvents.push(event.eventId);
+      builtInEvents.push(event.aggregateId);
     });
 
     const onError = vi.fn();
-    const failingFetch: FetchLike = vi.fn(async () => ({
-      ok: false,
-      status: 500,
-      statusText: "Internal Server Error",
-    }));
+    const failingFetch = vi.fn<FetchLike>(() =>
+      Promise.resolve({
+        ok: false,
+        status: 500,
+        statusText: "Internal Server Error",
+      }),
+    );
 
     const plugin = createSlackNotificationPlugin({
       webhookUrl: "https://hooks.slack.com/services/T000/B000/TEST",
@@ -96,7 +99,7 @@ describe("Slack notification channel example plugin", () => {
     const event = new TestUserRegisteredEvent("user-789");
     await expect(publisher.publish(event)).resolves.toBeUndefined();
 
-    expect(builtInEvents).toEqual([event.eventId]);
+    expect(builtInEvents).toEqual(["user-789"]);
     expect(onError).toHaveBeenCalledTimes(1);
   });
 });
