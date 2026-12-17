@@ -110,13 +110,7 @@ export function createSlackNotificationPlugin(
   const defaultWebhookUrl = options.webhookUrl ?? process.env["SLACK_WEBHOOK_URL"] ?? "";
   const timeoutMs = options.timeoutMs ?? 5000;
   const fetchFn: FetchLike =
-    options.fetchFn ??
-    ((input, init) =>
-      globalThis.fetch(input, init) as Promise<{
-        ok: boolean;
-        status: number;
-        statusText: string;
-      }>);
+    options.fetchFn ?? ((input, init) => globalThis.fetch(input, init));
 
   async function send(
     message: SlackNotificationMessage,
