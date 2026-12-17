@@ -180,7 +180,7 @@ export function createSlackNotificationPlugin(
             body: `Aggregate ${event.aggregateId} triggered ${event.eventName} at ${event.occurredAt.toISOString()}`,
           });
 
-          if (!result.ok && options.onError !== undefined) {
+          if (Result.isErr(result) && options.onError !== undefined) {
             options.onError(result.error, event);
           }
         } catch (error) {
