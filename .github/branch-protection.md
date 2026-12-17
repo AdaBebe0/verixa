@@ -43,6 +43,8 @@ Every check listed in `.github/branch-protection.json` must report `success` bef
 | `Audit production dependencies` | `.github/workflows/dependency-scan.yml` | Security              | Blocks newly introduced unexcepted HIGH/CRITICAL production dependency advisories.                                                                                                    |
 | `Scan the runtime image`        | `.github/workflows/container-scan.yml`  | Security              | Trivy container vulnerability gate with expiring waiver validation.                                                                                                                   |
 | `commitlint`                    | `.github/workflows/commitlint.yml`      | Release Hygiene       | Enforces Conventional Commits required by automated versioning and changelog generation.                                                                                              |
+| `Analyze (javascript-typescript)` | `.github/workflows/codeql.yml`        | Security              | CodeQL `security-extended` static data-flow analysis across TypeScript packages and apps.                                                                                             |
+| `Analyze (actions)`             | `.github/workflows/codeql.yml`          | Security              | CodeQL `security-extended` static analysis of GitHub Actions workflow files.                                                                                                          |
 
 ## Judgement Calls & Rejected Alternatives
 
@@ -85,5 +87,5 @@ To update an existing ruleset, replace `POST` with `PUT` and append `/<ruleset_i
      - [x] Restrict deletions
      - [x] Block force pushes
      - [x] Require a pull request before merging (`1` approving review, dismiss stale approvals on push, require conversation resolution)
-     - [x] Require status checks to pass (enable "Require branches to be up to date before merging" and add all 11 contexts listed in the table above)
+     - [x] Require status checks to pass (enable "Require branches to be up to date before merging" and add all 13 contexts listed in the table above)
 3. Click **Create**.
