@@ -91,7 +91,7 @@ Required status checks on `main` include `ci`, `testcontainers`, `e2e`, `compose
 
 `.github/workflows/codeql.yml` runs `security-extended` queries across TypeScript (`Analyze (javascript-typescript)`) and workflow files (`Analyze (actions)`). When CodeQL flags a finding on a pull request:
 
-1. **Inspect the alert**: Open the **Checks** tab (or *Security → Code scanning*) on the PR to trace the source-to-sink data flow.
+1. **Inspect the alert**: Open the **Checks** tab (or _Security → Code scanning_) on the PR to trace the source-to-sink data flow.
 2. **Fix real vulnerabilities**: Remediate the root cause (for example, add boundary validation, sanitize untrusted inputs, or avoid interpolating untrusted PR context in workflow `run:` blocks) and push a commit to re-run CodeQL.
 3. **Dismiss false positives or test-only findings**: If the finding is a verified false positive or confined to test fixtures, ask a repository maintainer with security-triage permissions to dismiss the alert with a written reason.
 
