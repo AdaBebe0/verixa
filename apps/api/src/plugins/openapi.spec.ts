@@ -59,7 +59,8 @@ describe("OpenAPI 3.1 specification generation", () => {
     expect(doc.paths["/auth/register"]?.["post"]).toBeDefined();
     expect(doc.paths["/auth/login"]?.["post"]).toBeDefined();
     expect(doc.paths["/auth/logout"]?.["post"]).toBeDefined();
-    expect(doc.paths["/verification/request-email"] ?? doc.paths["/verification/email/request"] ?? Object.keys(doc.paths).find((p) => p.startsWith("/verification"))).toBeDefined();
+    const verificationPath = Object.keys(doc.paths).find((p) => p.startsWith("/verification"));
+    expect(verificationPath).toBeDefined();
     expect(Object.keys(doc.paths).some((p) => p.startsWith("/admin/"))).toBe(true);
     expect(Object.keys(doc.paths).some((p) => p.startsWith("/audit/"))).toBe(true);
 

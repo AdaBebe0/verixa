@@ -17,11 +17,23 @@ That is why `packages/rate-limiting` separates **how capacity is tracked** (toke
 
 Each strategy in `packages/rate-limiting/application/strategies/` exists to defend a specific attack surface introduced in Modules 1–4:
 
-| Strategy | Implementation | Prior Module Protected | Attack Surface & Why This Strategy Fits |
-| :--- | :--- | :--- | :--- |
-| **IP Strategy** (Issue 285) | [`ip-strategy.ts`](../../../../packages/rate-limiting/application/strategies/ip-strategy.ts) | **Module 1 (Passwords)** & **Module 2 (Sessions/Tokens)** | Protects unauthenticated endpoints (`POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`) before any trusted account identity exists. Stops single-source credential stuffing, account-creation spam, and anonymous token-endpoint flooding. |
-| **Account Strategy** (Issue 286) | [`account-strategy.ts`](../../../../packages/rate-limiting/application/strategies/account-strategy.ts) | **Module 1 (Passwords)**, **Module 2 (Sessions/Tokens)**, & **Module 3 (MFA)** | Protects per-identity surfaces regardless of source IP. Stops distributed password brute force across rotating IPs, refresh-token replay/rotation abuse, and **MFA code guessing** (a 6-digit TOTP has only $10^6$ combinations, so IP-only limits cannot stop a botnet from exhausting the keyspace). |
-| **Composite Strategy** (Issue 287) | [`composite-strategy.ts`](../../../../packages/rate-limiting/application/strategies/composite-strategy.ts) | **Module 4 (Authorization)** & high-value auth endpoints | Keys on `(ip, account)` or `(ip, route)` together. Protects RBAC/ABAC-guarded endpoints (`/admin/*`, `/audit/*`) and login flows from both vertical attacks (one account from many IPs) and horizontal attacks (many accounts from one IP), without letting a single attacker on a shared NAT lock out innocent users. |
+### 1. IP Strategy (Issue 285)
+
+- **Implementation:** [`ip-strategy.ts`](../../../../packages/rate-limiting/application/strategies/ip-strategy.ts)
+- **Prior module protected:** **Module 1 (Passwords)** and **Module 2 (Sessions/Tokens)**
+- **Attack surface & rationale:** Protects unauthenticated endpoints (`POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`) before any trusted account identity exists. Stops single-source credential stuffing, account-creation spam, and anonymous token-endpoint flooding.
+
+### 2. Account Strategy (Issue 286)
+
+- **Implementation:** [`account-strategy.ts`](../../../../packages/rate-limiting/application/strategies/account-strategy.ts)
+- **Prior module protected:** **Module 1 (Passwords)**, **Module 2 (Sessions/Tokens)**, and **Module 3 (MFA)**
+- **Attack surface & rationale:** Protects per-identity surfaces regardless of source IP. Stops distributed password brute force across rotating IPs, refresh-token replay/rotation abuse, and **MFA code guessing** (a 6-digit TOTP has only $10^6$ combinations, so IP-only limits cannot stop a botnet from exhausting the keyspace).
+
+### 3. Composite Strategy (Issue 287)
+
+- **Implementation:** [`composite-strategy.ts`](../../../../packages/rate-limiting/application/strategies/composite-strategy.ts)
+- **Prior module protected:** **Module 4 (Authorization)** and high-value auth endpoints
+- **Attack surface & rationale:** Keys on `(ip, account)` or `(ip, route)` together. Protects RBAC/ABAC-guarded endpoints (`/admin/*`, `/audit/*`) and login flows from both vertical attacks (one account from many IPs) and horizontal attacks (many accounts from one IP), without letting a single attacker on a shared NAT lock out innocent users.
 
 ## Design judgement: layered strategies over IP-only throttling
 

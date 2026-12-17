@@ -132,7 +132,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -159,7 +160,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -198,7 +200,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -235,7 +238,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -274,7 +278,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -303,7 +308,17 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -330,7 +345,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -1061,6 +1077,178 @@
   },
   "components": {
     "schemas": {
+      "AdminAssignmentBody": {
+        "type": "object",
+        "required": [
+          "roleId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminAssignmentParams": {
+        "type": "object",
+        "required": [
+          "assignmentId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "AdminAssignmentQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "AdminCreateRoleBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminPermissionBody": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "AdminRoleParams": {
+        "type": "object",
+        "required": [
+          "roleId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "AdminUpdateRoleBody": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminUserParams": {
+        "type": "object",
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_ERROR",
+                  "INVALID_EVIDENCE",
+                  "NOT_FOUND",
+                  "CONFLICT",
+                  "PAYLOAD_TOO_LARGE",
+                  "INVALID_STATUS_TRANSITION",
+                  "REVIEW_CLAIM_CONFLICT",
+                  "AUDIT_CHAIN_CONFLICT",
+                  "AUTHENTICATION_FAILED",
+                  "AUTHORIZATION_FAILED",
+                  "FORBIDDEN",
+                  "REVIEW_DECISION_NOT_PERMITTED",
+                  "SYSTEM_ROLE_IMMUTABLE",
+                  "AUDIT_ACCESS_DENIED",
+                  "AUDIT_QUEUE_FULL",
+                  "SIGNING_FAILED",
+                  "ANCHOR_FAILED",
+                  "ANCHOR_BALANCE_UNAVAILABLE",
+                  "AUDIT_READ_NOT_RECORDED",
+                  "INTERNAL_ERROR",
+                  "NOT_IMPLEMENTED",
+                  "RATE_LIMITED"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "traceId": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "ExportAuditEventsQuery": {
         "type": "object",
         "properties": {
