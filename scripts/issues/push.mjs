@@ -9,7 +9,8 @@
  * Bulk-created issues are hard to undo, so:
  *
  * - Dry run is the default; creating requires `--execute`.
- * - Idempotent: existing issues are matched by their `[NNN]` title prefix and skipped.
+ * - Idempotent: existing issues are matched by the hidden roadmap-id marker in their body (or the
+ *   `[NNN]` title prefix older issues still carry) and skipped.
  * - Entries marked `- [x]` in planning/ROADMAP.md are never created.
  * - A pause between creations stays under GitHub's secondary rate limits.
  * - State is written as it goes, so an interrupted run resumes and cross-links are filled in on
@@ -19,7 +20,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { byRoadmapId, loadRoadmap, REPO_ROOT } from "./roadmap.mjs";
+import { byRoadmapId, loadRoadmap, REPO_ROOT, roadmapIdOf } from "./roadmap.mjs";
 import { labelsFor, renderIssueBody, renderIssueTitle } from "./render.mjs";
 
 const REPO = "Kyvera-Labs/verixa";
@@ -29,6 +30,9 @@ const STATE_PATH = join(REPO_ROOT, "build", "issues", "pushed.json");
 const DELAY_MS = 3000;
 
 const LABEL_COLOURS = {
+  "complexity: trivial": "C2E0C6",
+  "complexity: medium": "FBCA04",
+  "complexity: high": "D93F0B",
   "phase-01": "0E8A16",
   "phase-02": "0E8A16",
   "phase-03": "0E8A16",
@@ -67,6 +71,9 @@ const LABEL_COLOURS = {
 };
 
 const LABEL_DESCRIPTIONS = {
+  "complexity: trivial": "Drips Wave: 100 points. Small, clearly bounded change",
+  "complexity: medium": "Drips Wave: 150 points. Standard feature touching several parts",
+  "complexity: high": "Drips Wave: 200 points. Integration or architectural change",
   domain: "Domain modeling: entities and value objects",
   "use-case": "Application-layer orchestration",
   infrastructure: "Adapters, persistence, external integrations",
@@ -79,7 +86,11 @@ const LABEL_DESCRIPTIONS = {
 };
 
 function gh(args, { allowFailure = false } = {}) {
-  const result = spawnSync("gh", args, { encoding: "utf8", shell: false });
+  const result = spawnSync("gh", args, {
+    encoding: "utf8",
+    shell: false,
+    maxBuffer: 256 * 1024 * 1024,
+  });
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`gh ${args.slice(0, 3).join(" ")} failed:\n${result.stderr || result.stdout}`);
   }
@@ -120,7 +131,7 @@ async function completedIds() {
   return ids;
 }
 
-/** Every `[NNN]` already on GitHub, open or closed, mapped to its issue number. */
+/** Every roadmap id already on GitHub, open or closed, mapped to its issue number. */
 function existingIssues() {
   const { stdout } = gh([
     "issue",
@@ -132,12 +143,12 @@ function existingIssues() {
     "--limit",
     "1000",
     "--json",
-    "number,title",
+    "number,title,body",
   ]);
   const map = {};
   for (const issue of JSON.parse(stdout || "[]")) {
-    const match = /^\[(\d{3}[A-D]?)\]/.exec(issue.title);
-    if (match) map[match[1]] = issue.number;
+    const id = roadmapIdOf(issue);
+    if (id) map[id] = issue.number;
   }
   return map;
 }

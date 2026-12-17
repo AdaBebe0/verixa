@@ -106,3 +106,24 @@ export function byRoadmapId(a, b) {
   const suffix = (id) => id.slice(3);
   return base(a.id) - base(b.id) || suffix(a.id).localeCompare(suffix(b.id));
 }
+
+/**
+ * The hidden marker that ties a GitHub issue to its roadmap entry. Titles carry no roadmap id
+ * (GitHub numbers issues itself, and a second number in the title reads as noise), so the id lives
+ * in an HTML comment that GitHub does not display.
+ */
+export function roadmapMarker(id) {
+  return `<!-- roadmap-id: ${id} -->`;
+}
+
+/**
+ * The roadmap id of a GitHub issue, from the hidden marker in its body, or from the `[NNN]` title
+ * prefix that issues created before the marker existed still carry. Null for issues that are not
+ * roadmap entries (bugs and chores written by hand).
+ */
+export function roadmapIdOf(issue) {
+  const marker = /<!--\s*roadmap-id:\s*(\d{3}[A-D]?)\s*-->/.exec(issue.body ?? "");
+  if (marker) return marker[1];
+  const prefix = /^\[(\d{3}[A-D]?)\]/.exec(issue.title ?? "");
+  return prefix ? prefix[1] : null;
+}
