@@ -245,7 +245,11 @@ export function buildOpenApiDocument(app: FastifyInstance): OpenApiDocument {
   const instances = instancesByApp.get(app) ?? new Set([app]);
   const rawComponents: Record<string, JsonObject> = {};
   for (const instance of instances) {
-    Object.assign(rawComponents, getOpenApiComponents(instance).schemas);
+    Object.assign(
+      rawComponents,
+      instance.getSchemas() as Record<string, JsonObject>,
+      getOpenApiComponents(instance).schemas,
+    );
   }
 
   const componentSchemas: Record<string, JsonObject> = {};
