@@ -404,9 +404,14 @@ export function buildContainer(
   overrides: ContainerOverrides = {},
 ): Container {
   const prisma = prismaClient ?? createConfiguredPrismaClient();
+  // Redis is used only when REDIS_URL is configured (production compose requires
+  // it). Without it, a single instance keeps the in-memory adapters, so the
+  // Postgres-only quickstart still boots.
   const redis =
     overrides.redis ??
-    (process.env["NODE_ENV"] === "test" ? undefined : createConfiguredRedisClient());
+    (process.env["NODE_ENV"] === "test" || process.env["REDIS_URL"] === undefined
+      ? undefined
+      : createConfiguredRedisClient());
   const ownsRedis = overrides.redis === undefined && redis !== undefined;
   const observability = createObservabilityComponents({
     environment: process.env["NODE_ENV"],

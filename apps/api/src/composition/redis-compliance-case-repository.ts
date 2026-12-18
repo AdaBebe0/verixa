@@ -109,6 +109,11 @@ function serialize(complianceCase: ComplianceCase): string {
   return JSON.stringify(stored);
 }
 
+/** Shape check without narrowing: `Array.isArray` would widen the typed arrays to `any[]`. */
+function isList(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
 function deserialize(raw: string | null): ComplianceCase | null {
   if (raw === null) return null;
 
@@ -120,9 +125,9 @@ function deserialize(raw: string | null): ComplianceCase | null {
       typeof stored.workflowType !== "string" ||
       typeof stored.title !== "string" ||
       typeof stored.state !== "string" ||
-      !Array.isArray(stored.requiredRoles) ||
-      !Array.isArray(stored.approvalRecords) ||
-      !Array.isArray(stored.history) ||
+      !isList(stored.requiredRoles) ||
+      !isList(stored.approvalRecords) ||
+      !isList(stored.history) ||
       typeof stored.createdAt !== "string" ||
       typeof stored.updatedAt !== "string" ||
       typeof stored.version !== "number"
@@ -215,7 +220,7 @@ export class RedisComplianceCaseRepository implements ComplianceCaseRepository {
     organizationId: string,
     filter: ComplianceCaseFilter,
   ): Promise<readonly ComplianceCase[]> {
-    const ids = await this.redis.zrange(this.organizationIndexKey(organizationId), 0, -1);
+    const ids = await this.redis.zrange(this.organizationIndexKey(organizationId), 0, "-1");
     if (ids.length === 0) return [];
 
     const rows = await this.redis.mget(ids.map((id) => this.caseKey(id)));
