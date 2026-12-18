@@ -2,7 +2,10 @@ import { Result } from "@verixa/shared-kernel";
 
 import { AuditEvent, type AuditEventId } from "../domain/entities/audit-event.js";
 
-import type { AppendAuditEventError, AuditEventRepository } from "./ports/audit-event-repository.js";
+import type {
+  AppendAuditEventError,
+  AuditEventRepository,
+} from "./ports/audit-event-repository.js";
 
 export type ErasureEligibilityDecision = "eligible" | "ineligible" | "partial";
 

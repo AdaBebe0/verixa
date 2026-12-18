@@ -84,7 +84,11 @@ export function webAuthnCredentialRepositoryContract(
     it("supports upsert / idempotent save", async () => {
       const repo = createRepository();
       const owner = await setupOwner();
-      const cred = makeCredential(owner.userId, owner.mfaMethodId, `cred-upsert-${owner.mfaMethodId}`);
+      const cred = makeCredential(
+        owner.userId,
+        owner.mfaMethodId,
+        `cred-upsert-${owner.mfaMethodId}`,
+      );
 
       await repo.save(cred);
       await repo.save(cred.updateSignCounter(5));
