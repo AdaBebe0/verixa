@@ -1,6 +1,7 @@
 import { Email, type User } from "@verixa/identity";
 import { NoopRateLimiter, Result, asId } from "@verixa/shared-kernel";
-import { beforeEach, describe, expect, it } from "vitest";
+import { InMemoryRateLimiter } from "@verixa/testing-kit";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Argon2PasswordHasher } from "../../infrastructure/argon2-password-hasher.js";
 import { InMemoryCredentialsUnitOfWork } from "../../infrastructure/testing/in-memory-credentials-unit-of-work.js";
@@ -375,6 +376,56 @@ describe("ChangePassword (Issue 071)", () => {
       expect(Result.isErr(result)).toBe(true);
       if (!Result.isErr(result)) return;
       expect(result.error.fieldErrors["currentPassword"]).toContain("incorrect");
+    });
+  });
+
+  describe("rate limiting", () => {
+    it("refuses attempts over the limit without reaching the password hasher", async () => {
+      const limiter = new InMemoryRateLimiter(2);
+      const verifySpy = vi.spyOn(hasher, "verify");
+      const limited = new ChangePassword(unitOfWork, hasher, limiter);
+
+      for (let i = 0; i < 2; i++) {
+        const result = await limited.execute({
+          userId: user.id,
+          currentPassword: "wrong password",
+          newPassword: NEW_PASSWORD,
+        });
+        expect(Result.isErr(result)).toBe(true);
+      }
+
+      verifySpy.mockClear();
+
+      await expect(
+        limited.execute({
+          userId: user.id,
+          currentPassword: "wrong password",
+          newPassword: NEW_PASSWORD,
+        }),
+      ).rejects.toThrow(/rate limit exceeded/i);
+
+      expect(verifySpy).not.toHaveBeenCalled();
+    });
+
+    it("resets the rate limit after a successful password change", async () => {
+      const limiter = new InMemoryRateLimiter(2);
+      const limited = new ChangePassword(unitOfWork, hasher, limiter);
+
+      await limited.execute({
+        userId: user.id,
+        currentPassword: "wrong password",
+        newPassword: NEW_PASSWORD,
+      });
+
+      const ok = await limited.execute({
+        userId: user.id,
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+      });
+      expect(Result.isOk(ok)).toBe(true);
+
+      const check = await limiter.check({ action: "password-reset", identifier: user.id });
+      expect(check.remaining).toBe(2);
     });
   });
 });
