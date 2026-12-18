@@ -209,7 +209,8 @@ async function loadDocument(input: string): Promise<JsonObject> {
   return yaml.parse(text) as JsonObject;
 }
 
-async function main(argv: string[]): Promise<number> {
+/** CLI entry: `--input`/`--output` paths or URL, `--check` for drift detection. */
+export async function main(argv: string[]): Promise<number> {
   const args = new Map<string, string>();
   let check = false;
   for (let i = 0; i < argv.length; i += 1) {
