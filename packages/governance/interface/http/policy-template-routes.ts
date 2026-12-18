@@ -101,6 +101,34 @@ async function authorize(
   return true;
 }
 
+function sendInstantiated(
+  reply: FastifyReply,
+  orgId: string,
+  templateId: string,
+  name: string | undefined,
+) {
+  const result = instantiatePolicyTemplate({
+    templateId,
+    organizationId: orgId as OrganizationId,
+    ...(name === undefined ? {} : { name }),
+  });
+  if (Result.isErr(result)) {
+    return reply
+      .code(result.error.httpStatusHint)
+      .send({ error: { code: result.error.code, message: result.error.message } });
+  }
+  const { policy, template } = result.value;
+  return reply.code(201).send({
+    id: policy.id,
+    organizationId: policy.organizationId,
+    name: policy.name,
+    status: policy.status,
+    version: policy.version,
+    ruleset: policy.ruleset,
+    template: { id: template.id, version: template.version },
+  });
+}
+
 export function registerPolicyTemplateRoutes<TLogger extends FastifyBaseLogger>(
   app: FastifyInstance<
     RawServerDefault,
@@ -163,25 +191,11 @@ export function registerPolicyTemplateRoutes<TLogger extends FastifyBaseLogger>(
       ))
     )
       return reply;
-    const result = instantiatePolicyTemplate({
-      templateId: request.params.templateId,
-      organizationId: request.params.orgId as OrganizationId,
-      ...(request.body?.name === undefined ? {} : { name: request.body.name }),
-    });
-    if (Result.isErr(result)) {
-      return reply
-        .code(result.error.httpStatusHint)
-        .send({ error: { code: result.error.code, message: result.error.message } });
-    }
-    const { policy, template } = result.value;
-    return reply.code(201).send({
-      id: policy.id,
-      organizationId: policy.organizationId,
-      name: policy.name,
-      status: policy.status,
-      version: policy.version,
-      ruleset: policy.ruleset,
-      template: { id: template.id, version: template.version },
-    });
+    return sendInstantiated(
+      reply,
+      request.params.orgId,
+      request.params.templateId,
+      request.body?.name,
+    );
   });
 }
