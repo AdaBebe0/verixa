@@ -57,4 +57,35 @@ describe("policy template routes", () => {
       .expect(404);
     await supertest(app.server).get("/organizations/org_a/policy-templates").expect(403);
   });
+
+  it("gets one template, instantiates with a name, and rejects unknown instantiation", async () => {
+    const one = await supertest(app.server)
+      .get("/organizations/org_a/policy-templates/deny-stale-sessions")
+      .set("x-user-id", "reader")
+      .expect(200);
+    expect((one.body as { id: string }).id).toBe("deny-stale-sessions");
+
+    const named = await supertest(app.server)
+      .post("/organizations/org_a/policy-templates/deny-stale-sessions/instantiate")
+      .set("x-user-id", "admin")
+      .send({ name: "Our stale session rule" })
+      .expect(201);
+    expect((named.body as { name: string }).name).toBe("Our stale session rule");
+
+    const unknown = await supertest(app.server)
+      .post("/organizations/org_a/policy-templates/nope/instantiate")
+      .set("x-user-id", "admin")
+      .send({})
+      .expect(400);
+    expect((unknown.body as { error: { code: string } }).error.code).toBeDefined();
+
+    await supertest(app.server)
+      .get("/organizations/org_a/policy-templates")
+      .set("x-user-id", "")
+      .expect(403);
+    await supertest(app.server)
+      .get("/organizations/org_b/policy-templates")
+      .set("x-user-id", "admin")
+      .expect(403);
+  });
 });

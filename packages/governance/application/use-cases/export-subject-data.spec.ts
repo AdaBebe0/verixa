@@ -78,4 +78,50 @@ describe("ComplianceExportService", () => {
     ]);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ action: "erasure_completed" }));
   });
+
+  it("renders empty, null, numeric, boolean and nested CSV values", async () => {
+    const record = vi.fn(() => Promise.resolve());
+    const service = new ComplianceExportService({
+      audit: { record },
+      sources: [
+        source("identity", [
+          { id: "usr_1", age: 42, active: true, note: null, meta: { tier: "pro" } },
+          { id: "usr_1", extra: "line\nbreak" },
+        ]),
+        source("empty", []),
+      ],
+    });
+    const result = await service.exportSubjectData({
+      organizationId: "org_a",
+      subjectId: "usr_1",
+      actorId: "officer",
+    });
+    const csv = service.renderCsv(result);
+    expect(csv).toContain("42");
+    expect(csv).toContain("true");
+    expect(csv).toContain('"{""tier"":""pro""}"');
+    expect(csv).toContain('"line\nbreak"');
+    expect(result.generatedAt).toBeDefined();
+  });
+
+  it("handles no sources for export and erasure", async () => {
+    const record = vi.fn(() => Promise.resolve());
+    const service = new ComplianceExportService({ audit: { record }, sources: [] });
+    const result = await service.exportSubjectData({
+      organizationId: "org_a",
+      subjectId: "usr_1",
+      actorId: "officer",
+      now: new Date("2026-12-18T00:00:00Z"),
+    });
+    expect(result.sections).toEqual({});
+    expect(service.renderCsv(result)).toBe("context\n");
+    await expect(
+      service.eraseSubjectData({
+        organizationId: "org_a",
+        subjectId: "usr_1",
+        actorId: "officer",
+        now: new Date("2026-12-18T00:00:00Z"),
+      }),
+    ).resolves.toEqual([]);
+  });
 });
