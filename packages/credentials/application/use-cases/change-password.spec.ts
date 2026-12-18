@@ -1,7 +1,43 @@
 import { Email, type User } from "@verixa/identity";
-import { NoopRateLimiter, Result, asId } from "@verixa/shared-kernel";
-import { InMemoryRateLimiter } from "@verixa/testing-kit";
+import {
+  NoopRateLimiter,
+  Result,
+  asId,
+  type RateLimiter,
+  type RateLimitKey,
+  type RateLimitResult,
+} from "@verixa/shared-kernel";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+class FakeRateLimiter implements RateLimiter {
+  private readonly failures = new Map<string, number>();
+
+  constructor(private readonly maxAttempts: number) {}
+
+  private keyOf(key: RateLimitKey): string {
+    return `${key.action}:${key.identifier}`;
+  }
+
+  async check(key: RateLimitKey): Promise<RateLimitResult> {
+    const used = this.failures.get(this.keyOf(key)) ?? 0;
+    const remaining = Math.max(0, this.maxAttempts - used);
+    return {
+      allowed: used < this.maxAttempts,
+      remaining,
+      resetAt: Date.now() + 60_000,
+      limit: this.maxAttempts,
+    };
+  }
+
+  async recordFailure(key: RateLimitKey): Promise<void> {
+    const k = this.keyOf(key);
+    this.failures.set(k, (this.failures.get(k) ?? 0) + 1);
+  }
+
+  async reset(key: RateLimitKey): Promise<void> {
+    this.failures.delete(this.keyOf(key));
+  }
+}
 
 import { Argon2PasswordHasher } from "../../infrastructure/argon2-password-hasher.js";
 import { InMemoryCredentialsUnitOfWork } from "../../infrastructure/testing/in-memory-credentials-unit-of-work.js";
@@ -381,7 +417,7 @@ describe("ChangePassword (Issue 071)", () => {
 
   describe("rate limiting", () => {
     it("refuses attempts over the limit without reaching the password hasher", async () => {
-      const limiter = new InMemoryRateLimiter(2);
+      const limiter = new FakeRateLimiter(2);
       const verifySpy = vi.spyOn(hasher, "verify");
       const limited = new ChangePassword(unitOfWork, hasher, limiter);
 
@@ -408,7 +444,7 @@ describe("ChangePassword (Issue 071)", () => {
     });
 
     it("resets the rate limit after a successful password change", async () => {
-      const limiter = new InMemoryRateLimiter(2);
+      const limiter = new FakeRateLimiter(2);
       const limited = new ChangePassword(unitOfWork, hasher, limiter);
 
       await limited.execute({
