@@ -8,7 +8,7 @@ import { createPrismaClient, type PrismaClient } from "@verixa/database";
 import { ConflictError, createId, type Id } from "@verixa/shared-kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { MfaMethod, type MfaMethodId, type UserId } from "../../domain/entities/mfa-method.js";
+import { MfaMethod, type UserId } from "../../domain/entities/mfa-method.js";
 import { WebAuthnCredential } from "../../domain/entities/webauthn-credential.js";
 import {
   webAuthnCredentialRepositoryContract,
