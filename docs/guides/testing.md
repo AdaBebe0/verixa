@@ -232,4 +232,3 @@ helpers in individual test files.
 invariants when a required field or validation rule changes, whereas routing
 through the domain factories guarantees every default fixture is valid and
 fails fast if an override violates an invariant.
-

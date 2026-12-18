@@ -1,11 +1,4 @@
-import {
-  DisplayName,
-  Email,
-  Organization,
-  PersonName,
-  User,
-  type UserId,
-} from "@verixa/identity";
+import { DisplayName, Email, Organization, PersonName, User, type UserId } from "@verixa/identity";
 import { createId, Result } from "@verixa/shared-kernel";
 
 let identitySequence = 0;
