@@ -131,6 +131,9 @@ importers:
       '@verixa/authorization':
         specifier: workspace:*
         version: link:../../packages/authorization
+      '@verixa/compliance':
+        specifier: workspace:*
+        version: link:../../packages/compliance
       '@verixa/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -278,6 +281,28 @@ importers:
       supertest:
         specifier: ^7.3.2
         version: 7.3.2(supports-color@7.2.0)
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@6.4.5(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/compliance:
+    dependencies:
+      '@verixa/database':
+        specifier: workspace:*
+        version: link:../database
+      '@verixa/shared-kernel':
+        specifier: workspace:*
+        version: link:../shared-kernel
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@vitest/coverage-v8':
+        specifier: ^5.1.2
+        version: 5.1.2(vitest@5.1.2)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
