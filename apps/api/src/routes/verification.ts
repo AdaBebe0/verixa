@@ -117,11 +117,14 @@ function routeSchemas<TLogger extends FastifyBaseLogger>(
   };
 }
 
-function getPrincipal(req: FastifyRequest, reply: FastifyReply): { userId: string; orgId: string } | null {
+function getPrincipal(
+  req: FastifyRequest,
+  reply: FastifyReply,
+): { userId: string; orgId: string } | null {
   const userId = req.headers["x-user-id"] as string | undefined;
   const orgId = req.headers["x-org-id"] as string | undefined;
   if (!userId || !orgId) {
-    sendApiError(reply, "UNAUTHORIZED", "Authentication required");
+    sendApiError(reply, "AUTHENTICATION_FAILED", "Authentication required");
     return null;
   }
   return { userId, orgId };

@@ -3,6 +3,8 @@ import { AccountLockedError, Result } from "@verixa/shared-kernel";
 import type {
   FastifyBaseLogger,
   FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
   RawReplyDefaultExpression,
   RawRequestDefaultExpression,
   RawServerDefault,
@@ -54,6 +56,8 @@ type LogoutBody = z.infer<typeof logoutBodyZodSchema>;
 const sessionIdParamsZodSchema = z.object({ sessionId: z.string() }).strict();
 type SessionIdParams = z.infer<typeof sessionIdParamsZodSchema>;
 
+const logoutEverywhereBodyZodSchema = z.object({}).strict();
+
 const forgotPasswordBodyZodSchema = z.object({ email: z.string() }).strict();
 type ForgotPasswordBody = z.infer<typeof forgotPasswordBodyZodSchema>;
 
@@ -89,10 +93,11 @@ export function registerAuthRoutes<TLogger extends FastifyBaseLogger>(
   );
   const refreshBodySchema = registerZodSchema(app, "RefreshBody", refreshBodyZodSchema);
   const logoutBodySchema = registerZodSchema(app, "LogoutBody", logoutBodyZodSchema);
-  const sessionIdParamsSchema = registerZodSchema(
+  const sessionIdParamsSchema = registerZodSchema(app, "SessionIdParams", sessionIdParamsZodSchema);
+  const logoutEverywhereBodySchema = registerZodSchema(
     app,
-    "SessionIdParams",
-    sessionIdParamsZodSchema,
+    "LogoutEverywhereBody",
+    logoutEverywhereBodyZodSchema,
   );
   const forgotPasswordBodySchema = registerZodSchema(
     app,
@@ -368,18 +373,39 @@ export function registerAuthRoutes<TLogger extends FastifyBaseLogger>(
     },
   );
 
+  // The session routes identify the caller from a verified access token, never
+  // from a client-supplied header: listing or revoking sessions is account
+  // takeover territory if the caller can claim to be anyone.
+  async function authenticatedUserId(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<string | undefined> {
+    if (container.sessions === undefined) {
+      sendApiError(reply, "NOT_IMPLEMENTED", "Sessions are not enabled.");
+      return undefined;
+    }
+    const auth = request.headers.authorization;
+    const token = auth?.startsWith("Bearer ") === true ? auth.slice(7) : undefined;
+    if (token === undefined || token === "") {
+      sendApiError(reply, "AUTHENTICATION_FAILED", "Authentication required.");
+      return undefined;
+    }
+    const verified = await container.sessions.accessTokens.verify(token);
+    if (Result.isErr(verified)) {
+      sendApiError(reply, "AUTHENTICATION_FAILED", "Authentication required.");
+      return undefined;
+    }
+    return verified.value.userId;
+  }
+
   app.get("/sessions", async (request, reply) => {
     try {
-      const userId = request.headers["x-user-id"] as string | undefined;
-      if (!userId) {
-        sendApiError(reply, "UNAUTHORIZED", "Authentication required.");
-        return;
-      }
-      if (container.sessions === undefined) {
-        sendApiError(reply, "NOT_IMPLEMENTED", "Sessions are not enabled.");
-        return;
-      }
-      const result = await container.sessions.listActiveSessions.execute({ userId });
+      const userId = await authenticatedUserId(request, reply);
+      if (userId === undefined || container.sessions === undefined) return;
+      const result = await container.sessions.listActiveSessions.execute({
+        requestingUserId: userId,
+        targetUserId: userId,
+      });
       if (Result.isErr(result)) {
         sendDomainError(reply, result.error);
         return;
@@ -395,23 +421,17 @@ export function registerAuthRoutes<TLogger extends FastifyBaseLogger>(
     { schema: { params: sessionIdParamsSchema } },
     async (request, reply) => {
       try {
-        const userId = request.headers["x-user-id"] as string | undefined;
-        if (!userId) {
-          sendApiError(reply, "UNAUTHORIZED", "Authentication required.");
-          return;
-        }
-        if (container.sessions === undefined) {
-          sendApiError(reply, "NOT_IMPLEMENTED", "Sessions are not enabled.");
-          return;
-        }
-        const active = await container.sessions.listActiveSessions.execute({ userId });
+        const userId = await authenticatedUserId(request, reply);
+        if (userId === undefined || container.sessions === undefined) return;
+        const active = await container.sessions.listActiveSessions.execute({
+          requestingUserId: userId,
+          targetUserId: userId,
+        });
         if (Result.isErr(active)) {
           sendDomainError(reply, active.error);
           return;
         }
-        const owned = (active.value as Array<{ sessionId?: string; id?: string }>).some(
-          (s) => (s.sessionId ?? s.id) === request.params.sessionId,
-        );
+        const owned = active.value.some((session) => session.id === request.params.sessionId);
         if (!owned) {
           sendApiError(reply, "NOT_FOUND", "Session not found.");
           return;
@@ -424,28 +444,25 @@ export function registerAuthRoutes<TLogger extends FastifyBaseLogger>(
     },
   );
 
-  app.post("/sessions/logout-everywhere", async (request, reply) => {
-    try {
-      const userId = request.headers["x-user-id"] as string | undefined;
-      if (!userId) {
-        sendApiError(reply, "UNAUTHORIZED", "Authentication required.");
-        return;
+  app.post(
+    "/sessions/logout-everywhere",
+    { schema: { body: logoutEverywhereBodySchema } },
+    async (request, reply) => {
+      try {
+        const userId = await authenticatedUserId(request, reply);
+        if (userId === undefined || container.sessions === undefined) return;
+        const result = await container.sessions.logoutEverywhere.execute({ userId });
+        if (Result.isErr(result)) {
+          sendDomainError(reply, result.error);
+          return;
+        }
+        reply.header("Set-Cookie", clearedSessionCookies());
+        await reply.status(200).send({ status: "ok" });
+      } catch (error) {
+        sendError(reply, error);
       }
-      if (container.sessions === undefined) {
-        sendApiError(reply, "NOT_IMPLEMENTED", "Sessions are not enabled.");
-        return;
-      }
-      const result = await container.sessions.logoutEverywhere.execute({ userId });
-      if (Result.isErr(result)) {
-        sendDomainError(reply, result.error);
-        return;
-      }
-      reply.header("Set-Cookie", clearedSessionCookies());
-      await reply.status(200).send({ status: "ok" });
-    } catch (error) {
-      sendError(reply, error);
-    }
-  });
+    },
+  );
 
   app.post<{ Body: ForgotPasswordBody }>(
     "/forgot-password",
