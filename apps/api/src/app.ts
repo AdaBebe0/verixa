@@ -105,6 +105,11 @@ export interface BuildAppOptions {
    */
   readonly healthCheckRegistry?: HealthCheckRegistry | undefined;
   /**
+   * Reports whether the process has begun draining for shutdown. When true, the
+   * compatibility health check and readiness probe return 503 while liveness stays 200.
+   */
+  readonly isDraining?: (() => boolean) | undefined;
+  /**
    * Serve the Prometheus scrape endpoint at GET /metrics. Off by default:
    * it exposes route names, request volumes and error rates, so it is
    * enabled only where something (normally an internal scraper) needs
@@ -186,7 +191,7 @@ export function buildApp(options: BuildAppOptions = {}) {
     options.healthCheckRegistry ??
     options.container?.observability?.healthCheckRegistry ??
     new HealthCheckRegistry();
-  registerHealthRoutes(app, { healthCheckRegistry });
+  registerHealthRoutes(app, { healthCheckRegistry, isDraining: options.isDraining });
 
   // Prometheus scrape endpoint
   if (options.metricsEndpoint === true) {
