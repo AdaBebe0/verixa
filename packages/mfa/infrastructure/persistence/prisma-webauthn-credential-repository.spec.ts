@@ -61,9 +61,7 @@ function applyMigrations(databaseUrl: string): void {
 }
 
 describe("PrismaWebAuthnCredentialRepository (counter regression unit)", () => {
-  it(
-    "rejects an older sign counter when the atomic conditional update matches 0 rows",
-    async () => {
+  it("rejects an older sign counter when the atomic update matches 0 rows", async () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 0 });
     const findUnique = vi.fn().mockResolvedValue({ id: "cred-row-1", signCounter: 10 });
     const create = vi.fn();
