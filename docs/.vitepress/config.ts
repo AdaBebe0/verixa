@@ -36,6 +36,7 @@ const SECTIONS: readonly { text: string; dir: string }[] = [
   { text: "Architecture decisions", dir: "adr" },
   { text: "Security", dir: "security" },
   { text: "Security incidents", dir: "security/incidents" },
+  { text: "Privacy", dir: "privacy" },
   { text: "Performance", dir: "performance" },
   { text: "Runbooks", dir: "runbooks" },
   { text: "Tracking", dir: "tracking" },
