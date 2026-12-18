@@ -4,30 +4,30 @@ import { describe, expect, it } from "vitest";
 import type { AuditEvent, AuditEventId } from "../domain/entities/audit-event.js";
 
 import { ErasureAuditEmitter } from "./erasure-audit-emitter.js";
-import type {
-  AppendAuditEventError,
-  AuditEventFilters,
-  AuditEventRepository,
-  PaginatedAuditEvents,
-  PaginationParams,
+import {
+  databaseUnavailableError,
+  type AppendAuditEventError,
+  type AuditEventFilters,
+  type AuditEventRepository,
+  type PaginatedAuditEvents,
+  type PaginationParams,
 } from "./ports/audit-event-repository.js";
 
 class InMemoryAuditEventRepository implements AuditEventRepository {
   private readonly events: AuditEvent[] = [];
 
-  async append(event: AuditEvent): Promise<Result<void, AppendAuditEventError>> {
+  append(event: AuditEvent): Promise<Result<void, AppendAuditEventError>> {
     this.events.push(event);
-    return Result.ok(undefined);
+    return Promise.resolve(Result.ok(undefined));
   }
 
-  async findById(id: AuditEventId, organizationId: string): Promise<AuditEvent | undefined> {
-    return this.events.find((e) => e.id === id && e.organizationId === organizationId);
+  findById(id: AuditEventId, organizationId: string): Promise<AuditEvent | undefined> {
+    return Promise.resolve(
+      this.events.find((e) => e.id === id && e.organizationId === organizationId),
+    );
   }
 
-  async query(
-    filters: AuditEventFilters,
-    pagination: PaginationParams,
-  ): Promise<PaginatedAuditEvents> {
+  query(filters: AuditEventFilters, pagination: PaginationParams): Promise<PaginatedAuditEvents> {
     const matching = this.events.filter(
       (e) =>
         e.organizationId === filters.organizationId &&
@@ -35,15 +35,17 @@ class InMemoryAuditEventRepository implements AuditEventRepository {
         (filters.resourceType === undefined || e.resourceType === filters.resourceType) &&
         (filters.resourceId === undefined || e.resourceId === filters.resourceId),
     );
-    return { events: matching.slice(0, pagination.limit) };
+    return Promise.resolve({ events: matching.slice(0, pagination.limit) });
   }
 
-  async getSequenceRange(
+  getSequenceRange(
     organizationId: string,
     _fromId?: AuditEventId,
     limit = 100,
   ): Promise<readonly AuditEvent[]> {
-    return this.events.filter((e) => e.organizationId === organizationId).slice(0, limit);
+    return Promise.resolve(
+      this.events.filter((e) => e.organizationId === organizationId).slice(0, limit),
+    );
   }
 }
 
@@ -115,5 +117,27 @@ describe("ErasureAuditEmitter (Issue 423)", () => {
     const tombstone = await emitter.findTombstoneByRequestId("org-3", "erasure-req-survive");
     expect(tombstone).toBeDefined();
     expect(tombstone?.countsByContext).toEqual({ identity: 1 });
+  });
+
+  it("returns undefined when no tombstone exists for the request id", async () => {
+    const repo = new InMemoryAuditEventRepository();
+    const emitter = new ErasureAuditEmitter(repo);
+
+    await expect(emitter.findTombstoneByRequestId("org-1", "missing-req")).resolves.toBeUndefined();
+  });
+
+  it("propagates append errors from the audit event repository", async () => {
+    const failingRepo = new InMemoryAuditEventRepository();
+    failingRepo.append = () => Promise.resolve(Result.err(databaseUnavailableError("db down")));
+    const emitter = new ErasureAuditEmitter(failingRepo);
+
+    const result = await emitter.emit({
+      requestId: "erasure-req-err",
+      organizationId: "org-1",
+      eligibilityDecision: "eligible",
+      countsByContext: { identity: 1 },
+    });
+
+    expect(Result.isErr(result)).toBe(true);
   });
 });

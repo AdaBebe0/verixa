@@ -147,7 +147,7 @@ describe.skipIf(database === undefined)(
         data: MfaMethodMapper.toRow(method),
       });
 
-      return { userId, mfaMethodId: method.id as MfaMethodId };
+      return { userId, mfaMethodId: method.id };
     }
 
     webAuthnCredentialRepositoryContract(() => new PrismaWebAuthnCredentialRepository(prisma), setupOwner);

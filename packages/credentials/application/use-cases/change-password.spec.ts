@@ -18,24 +18,26 @@ class FakeRateLimiter implements RateLimiter {
     return `${key.action}:${key.identifier}`;
   }
 
-  async check(key: RateLimitKey): Promise<RateLimitResult> {
+  check(key: RateLimitKey): Promise<RateLimitResult> {
     const used = this.failures.get(this.keyOf(key)) ?? 0;
     const remaining = Math.max(0, this.maxAttempts - used);
-    return {
+    return Promise.resolve({
       allowed: used < this.maxAttempts,
       remaining,
       resetAt: Date.now() + 60_000,
       limit: this.maxAttempts,
-    };
+    });
   }
 
-  async recordFailure(key: RateLimitKey): Promise<void> {
+  recordFailure(key: RateLimitKey): Promise<void> {
     const k = this.keyOf(key);
     this.failures.set(k, (this.failures.get(k) ?? 0) + 1);
+    return Promise.resolve();
   }
 
-  async reset(key: RateLimitKey): Promise<void> {
+  reset(key: RateLimitKey): Promise<void> {
     this.failures.delete(this.keyOf(key));
+    return Promise.resolve();
   }
 }
 

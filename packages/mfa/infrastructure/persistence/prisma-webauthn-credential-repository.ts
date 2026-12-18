@@ -20,7 +20,7 @@ export class PrismaWebAuthnCredentialRepository implements WebAuthnCredentialRep
       });
       return row ? WebAuthnCredentialMapper.toDomain(row) : null;
     } catch (error) {
-      throw mapPrismaError(error, ENTITY);
+      mapPrismaError(error, ENTITY);
     }
   }
 
@@ -31,7 +31,7 @@ export class PrismaWebAuthnCredentialRepository implements WebAuthnCredentialRep
       });
       return rows.map((row) => WebAuthnCredentialMapper.toDomain(row));
     } catch (error) {
-      throw mapPrismaError(error, ENTITY);
+      mapPrismaError(error, ENTITY);
     }
   }
 
@@ -42,7 +42,7 @@ export class PrismaWebAuthnCredentialRepository implements WebAuthnCredentialRep
       });
       return row ? WebAuthnCredentialMapper.toDomain(row) : null;
     } catch (error) {
-      throw mapPrismaError(error, ENTITY);
+      mapPrismaError(error, ENTITY);
     }
   }
 
@@ -90,7 +90,7 @@ export class PrismaWebAuthnCredentialRepository implements WebAuthnCredentialRep
       if (error instanceof ConflictError) {
         throw error;
       }
-      throw mapPrismaError(error, ENTITY);
+      mapPrismaError(error, ENTITY);
     }
   }
 }

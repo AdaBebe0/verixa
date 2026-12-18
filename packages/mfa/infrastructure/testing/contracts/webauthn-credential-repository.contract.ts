@@ -32,10 +32,11 @@ function makeCredential(
  */
 export function webAuthnCredentialRepositoryContract(
   createRepository: () => WebAuthnCredentialRepository,
-  setupOwner: (userId?: Id<"UserId">) => Promise<WebAuthnOwnerIds> = async (userId) => ({
-    userId: userId ?? createId<"UserId">(),
-    mfaMethodId: createId<"MfaMethodId">(),
-  }),
+  setupOwner: (userId?: Id<"UserId">) => Promise<WebAuthnOwnerIds> = (userId) =>
+    Promise.resolve({
+      userId: userId ?? createId<"UserId">(),
+      mfaMethodId: createId<"MfaMethodId">(),
+    }),
 ): void {
   describe("WebAuthnCredentialRepository contract", () => {
     it("returns null for a credential that was never saved", async () => {
