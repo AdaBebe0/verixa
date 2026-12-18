@@ -32,19 +32,15 @@ function literal(value: unknown): string {
   return JSON.stringify(value) ?? "unknown";
 }
 
-/** TypeScript type for one JSON Schema node. Unknown shapes become `unknown`, never `any`. */
-export function schemaToType(schema: unknown, indent = ""): string {
-  if (!isObject(schema)) return "unknown";
+function refToType(ref: string): string {
+  const name = ref.split("/").at(-1) ?? "";
+  // Only component schemas have emitted names; anything else is unresolved.
+  return ref.startsWith("#/components/schemas/") && /^[A-Za-z_$][\w$]*$/.test(name)
+    ? name
+    : "unknown";
+}
 
-  const ref = schema["$ref"];
-  if (typeof ref === "string") {
-    const name = ref.split("/").at(-1) ?? "";
-    // Only component schemas have emitted names; anything else is unresolved.
-    return ref.startsWith("#/components/schemas/") && /^[A-Za-z_$][\w$]*$/.test(name)
-      ? name
-      : "unknown";
-  }
-
+function combinatorToType(schema: JsonObject, indent: string): string | undefined {
   if ("const" in schema) return literal(schema["const"]);
   if (Array.isArray(schema["enum"])) {
     return schema["enum"].map(literal).join(" | ") || "never";
@@ -59,6 +55,53 @@ export function schemaToType(schema: unknown, indent = ""): string {
   if (Array.isArray(allOf) && allOf.length > 0) {
     return allOf.map((part) => schemaToType(part, indent)).join(" & ");
   }
+  return undefined;
+}
+
+function arrayToType(schema: JsonObject, indent: string): string {
+  const items = schemaToType(schema["items"], indent);
+  const needsParens = !items.startsWith("{") && (items.includes(" | ") || items.includes(" & "));
+  return needsParens ? `(${items})[]` : `${items}[]`;
+}
+
+function objectToType(schema: JsonObject, indent: string): string {
+  const properties = isObject(schema["properties"]) ? schema["properties"] : undefined;
+  const additional = schema["additionalProperties"];
+  if (properties === undefined || Object.keys(properties).length === 0) {
+    if (isObject(additional)) return `Record<string, ${schemaToType(additional, indent)}>`;
+    return additional === false ? "Record<string, never>" : "Record<string, unknown>";
+  }
+  const required = new Set(
+    Array.isArray(schema["required"])
+      ? schema["required"].filter((entry): entry is string => typeof entry === "string")
+      : [],
+  );
+  const inner = `${indent}  `;
+  const lines = sortedKeys(properties).map((name) => {
+    const optional = required.has(name) ? "" : "?";
+    const key = /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
+    return `${inner}readonly ${key}${optional}: ${schemaToType(properties[name], inner)};`;
+  });
+  if (isObject(additional)) {
+    lines.push(`${inner}readonly [key: string]: ${schemaToType(additional, inner)};`);
+  }
+  return `{\n${lines.join("\n")}\n${indent}}`;
+}
+
+const SCALAR_TYPES: Record<string, string> = {
+  string: "string",
+  integer: "number",
+  number: "number",
+  boolean: "boolean",
+  null: "null",
+};
+
+/** TypeScript type for one JSON Schema node. Unknown shapes become `unknown`, never `any`. */
+export function schemaToType(schema: unknown, indent = ""): string {
+  if (!isObject(schema)) return "unknown";
+  if (typeof schema["$ref"] === "string") return refToType(schema["$ref"]);
+  const combined = combinatorToType(schema, indent);
+  if (combined !== undefined) return combined;
 
   const type: unknown = schema["type"];
   if (Array.isArray(type)) {
@@ -69,48 +112,9 @@ export function schemaToType(schema: unknown, indent = ""): string {
       )
       .join(" | ");
   }
-
-  switch (type) {
-    case "string":
-      return "string";
-    case "integer":
-    case "number":
-      return "number";
-    case "boolean":
-      return "boolean";
-    case "null":
-      return "null";
-    case "array": {
-      const items = schemaToType(schema["items"], indent);
-      const needsParens =
-        !items.startsWith("{") && (items.includes(" | ") || items.includes(" & "));
-      return needsParens ? `(${items})[]` : `${items}[]`;
-    }
-    case "object":
-    default: {
-      const properties = isObject(schema["properties"]) ? schema["properties"] : undefined;
-      const additional = schema["additionalProperties"];
-      if (properties === undefined || Object.keys(properties).length === 0) {
-        if (isObject(additional)) return `Record<string, ${schemaToType(additional, indent)}>`;
-        return additional === false ? "Record<string, never>" : "Record<string, unknown>";
-      }
-      const required = new Set(
-        Array.isArray(schema["required"])
-          ? schema["required"].filter((entry): entry is string => typeof entry === "string")
-          : [],
-      );
-      const inner = `${indent}  `;
-      const lines = sortedKeys(properties).map((name) => {
-        const optional = required.has(name) ? "" : "?";
-        const key = /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
-        return `${inner}readonly ${key}${optional}: ${schemaToType(properties[name], inner)};`;
-      });
-      if (isObject(additional)) {
-        lines.push(`${inner}readonly [key: string]: ${schemaToType(additional, inner)};`);
-      }
-      return `{\n${lines.join("\n")}\n${indent}}`;
-    }
-  }
+  if (typeof type === "string" && type in SCALAR_TYPES) return SCALAR_TYPES[type] ?? "unknown";
+  if (type === "array") return arrayToType(schema, indent);
+  return objectToType(schema, indent);
 }
 
 function operationName(method: string, path: string): string {
@@ -133,6 +137,42 @@ function jsonSchemaOf(container: unknown): unknown {
   if (!isObject(content)) return undefined;
   const json = content["application/json"];
   return isObject(json) ? json["schema"] : undefined;
+}
+
+function responseLines(operation: JsonObject, responses: JsonObject): string[] {
+  const operationResponses = isObject(operation["responses"]) ? operation["responses"] : {};
+  return sortedKeys(operationResponses).map((status) => {
+    let response = operationResponses[status];
+    if (isObject(response) && typeof response["$ref"] === "string") {
+      response = responses[response["$ref"].split("/").at(-1) ?? ""];
+    }
+    const schema = jsonSchemaOf(response);
+    const type = schema === undefined ? "unknown" : schemaToType(schema, "      ");
+    return `      readonly ${JSON.stringify(status)}: ${type};`;
+  });
+}
+
+function operationLines(
+  method: string,
+  path: string,
+  operation: JsonObject,
+  responses: JsonObject,
+): string[] {
+  const name =
+    typeof operation["operationId"] === "string"
+      ? operation["operationId"]
+      : operationName(method, path);
+  const requestSchema = jsonSchemaOf(operation["requestBody"]);
+  const lines = [
+    `  readonly ${name}: {`,
+    `    readonly method: ${JSON.stringify(method.toUpperCase())};`,
+    `    readonly path: ${JSON.stringify(path)};`,
+  ];
+  if (requestSchema !== undefined) {
+    lines.push(`    readonly request: ${schemaToType(requestSchema, "    ")};`);
+  }
+  lines.push("    readonly responses: {", ...responseLines(operation, responses), "    };", "  };");
+  return lines;
 }
 
 /** Emits the full generated module for a parsed OpenAPI document. Pure and deterministic. */
@@ -162,29 +202,7 @@ export function generateTypes(document: JsonObject): string {
     if (!isObject(pathItem)) continue;
     for (const method of HTTP_METHODS) {
       const operation = pathItem[method];
-      if (!isObject(operation)) continue;
-      const name =
-        typeof operation["operationId"] === "string"
-          ? operation["operationId"]
-          : operationName(method, path);
-      const requestSchema = jsonSchemaOf(operation["requestBody"]);
-      const operationResponses = isObject(operation["responses"]) ? operation["responses"] : {};
-      const responseLines = sortedKeys(operationResponses).map((status) => {
-        let response = operationResponses[status];
-        if (isObject(response) && typeof response["$ref"] === "string") {
-          const refName = response["$ref"].split("/").at(-1) ?? "";
-          response = responses[refName];
-        }
-        const schema = jsonSchemaOf(response);
-        return `      readonly ${JSON.stringify(status)}: ${schema === undefined ? "unknown" : schemaToType(schema, "      ")};`;
-      });
-      out.push(`  readonly ${name}: {`);
-      out.push(`    readonly method: ${JSON.stringify(method.toUpperCase())};`);
-      out.push(`    readonly path: ${JSON.stringify(path)};`);
-      if (requestSchema !== undefined) {
-        out.push(`    readonly request: ${schemaToType(requestSchema, "    ")};`);
-      }
-      out.push("    readonly responses: {", ...responseLines, "    };", "  };");
+      if (isObject(operation)) out.push(...operationLines(method, path, operation, responses));
     }
   }
   out.push("}", "");
