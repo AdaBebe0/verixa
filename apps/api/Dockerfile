@@ -158,6 +158,11 @@ ENV PORT=3000
 ARG VERIXA_BUILD_VERSION=unknown
 ENV VERIXA_BUILD_VERSION=$VERIXA_BUILD_VERSION
 
+# Pull in Alpine security patches published after the node:22-alpine tag was
+# cut, so a fixed OS advisory (e.g. busybox CVE-2026-124747, fixed in
+# 1.38.0-r12) does not wait on an upstream image rebuild to clear the scan.
+RUN apk upgrade --no-cache
+
 # The package manager and the compiler toolchain's headers are in the base
 # image because the base image is also used for building. In here they are
 # post-compromise tooling: `npm install` from inside a running container is how
