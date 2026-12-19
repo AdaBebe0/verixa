@@ -44,6 +44,12 @@ Every check listed in `.github/branch-protection.json` must report `success` bef
 | `Scan the runtime image`        | `.github/workflows/container-scan.yml`  | Security              | Trivy container vulnerability gate with expiring waiver validation.                                                                                                                   |
 | `commitlint`                    | `.github/workflows/commitlint.yml`      | Release Hygiene       | Enforces Conventional Commits required by automated versioning and changelog generation.                                                                                              |
 
+### Merge Queue
+
+`main` uses a GitHub merge queue (a repository ruleset with the `merge_queue` rule). With strict status checks, every merge would otherwise put each other open pull request behind `main`, forcing an update and a full CI re-run per PR. The queue tests each queued PR on a temporary `merge_group` ref that already contains the PRs ahead of it, so `main` still only receives commits that passed CI together.
+
+Workflows that produce required checks therefore also trigger on `merge_group`. The code checks in `ci.yml` run there in full. The checks that inspect pull-request metadata (`commitlint`, the contributor checks and `Malware scan`) already passed on the PR before it could be queued, so in a merge group they are skipped (`if: github.event_name == 'pull_request'`), and a skipped required check counts as passing.
+
 ## Judgement Calls & Rejected Alternatives
 
 ### Why GitHub Repository Rulesets JSON instead of Terraform or Probot Settings?
