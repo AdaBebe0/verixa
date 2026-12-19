@@ -6,7 +6,7 @@ import {
   type ComplianceContext,
   type FieldClassification,
 } from "./data-classification.js";
-import type { DataSubjectManifest, DataSubjectRecord } from "./data-subject.js";
+import type { ExportSubjectManifest, ExportSubjectRecord } from "./export-subject.js";
 
 /** Stable identifier for the export document shape. */
 export const USER_DATA_EXPORT_SCHEMA = "verixa.user-data-export" as const;
@@ -42,7 +42,7 @@ export interface UserDataExport {
 }
 
 export interface BuildUserDataExportInput {
-  readonly manifest: DataSubjectManifest;
+  readonly manifest: ExportSubjectManifest;
   readonly classifications: ClassificationLookup;
   readonly exportedAt: Date;
   readonly includeNonPersonalFields?: readonly ExportFieldReference[];
@@ -68,7 +68,7 @@ function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function subjectEmailsFrom(manifest: DataSubjectManifest): ReadonlySet<string> {
+function subjectEmailsFrom(manifest: ExportSubjectManifest): ReadonlySet<string> {
   const emails = new Set<string>();
 
   for (const contextRecords of manifest.contexts) {
@@ -160,7 +160,7 @@ function shouldIncludeField(
 }
 
 function filterRecord(
-  record: DataSubjectRecord,
+  record: ExportSubjectRecord,
   classifications: ClassificationLookup,
   subjectId: string,
   subjectEmails: ReadonlySet<string>,
@@ -185,7 +185,7 @@ function filterRecord(
 }
 
 function groupRecords(
-  manifest: DataSubjectManifest,
+  manifest: ExportSubjectManifest,
   classifications: ClassificationLookup,
   explicitFields: ReadonlySet<string>,
 ): Map<string, Map<string, Record<string, unknown>[]>> {

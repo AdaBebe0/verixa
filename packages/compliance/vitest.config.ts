@@ -8,6 +8,9 @@ export default mergeConfig(
     test: {
       name: "@verixa/compliance",
       coverage: {
+        // Ports are erased TypeScript interfaces and the barrel file has no
+        // executable statements. Everything else is the traversal contract
+        // export and erasure will build on, so it stays in the gate.
         exclude: ["**/application/ports/**", "index.ts"],
         thresholds: {
           statements: 90,

@@ -1,32 +1,32 @@
 import { Result } from "@verixa/shared-kernel";
 import { describe, expect, it } from "vitest";
 
-import type { DataSubjectManifest } from "../../domain/data-subject.js";
 import { DataSubjectNotFoundError } from "../../domain/errors/data-subject-not-found-error.js";
+import type { ExportSubjectManifest } from "../../domain/export-subject.js";
 import { USER_DATA_EXPORT_SCHEMA_VERSION } from "../../domain/user-data-export.js";
 import {
   ClassificationRegistryError,
   classificationRegistry,
 } from "../../infrastructure/classification-registry.js";
-import type { DataSubjectResolver } from "../ports/data-subject-resolver.js";
+import type { ExportSubjectSource } from "../ports/export-subject-source.js";
 
 import { ExportUserData } from "./export-user-data.js";
 
 const SUBJECT_ID = "user-1";
 const NOW = new Date("2026-12-18T12:00:00.000Z");
 
-class FakeResolver implements DataSubjectResolver {
+class FakeResolver implements ExportSubjectSource {
   readonly calls: string[] = [];
 
-  constructor(private readonly result: Result<DataSubjectManifest, DataSubjectNotFoundError>) {}
+  constructor(private readonly result: Result<ExportSubjectManifest, DataSubjectNotFoundError>) {}
 
-  resolve(subjectId: string): Promise<Result<DataSubjectManifest, DataSubjectNotFoundError>> {
+  resolve(subjectId: string): Promise<Result<ExportSubjectManifest, DataSubjectNotFoundError>> {
     this.calls.push(subjectId);
     return Promise.resolve(this.result);
   }
 }
 
-function multiContextManifest(): DataSubjectManifest {
+function multiContextManifest(): ExportSubjectManifest {
   return {
     subjectId: SUBJECT_ID,
     contexts: [

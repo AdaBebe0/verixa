@@ -6,13 +6,24 @@
  * hash or an internal policy ruleset is restricted without being information
  * about a data subject, and a subject-access export must exclude those unless
  * a caller explicitly opts them in.
+ *
+ * The field-by-field taxonomy for each Prisma model is owned by the
+ * classification registry; this package consumes the tag shape rather than
+ * re-declaring the schema.
  */
 export const DATA_CLASSIFICATIONS = ["public", "internal", "sensitive", "restricted"] as const;
+
 export type DataClassification = (typeof DATA_CLASSIFICATIONS)[number];
 
-/** Whether `value` is one of the supported classification labels. */
-export function isDataClassification(value: string): value is DataClassification {
-  return (DATA_CLASSIFICATIONS as readonly string[]).includes(value);
+/** One classified field exposed by a context-owned model. */
+export interface ClassifiedField {
+  readonly name: string;
+  readonly classification: DataClassification;
+}
+
+/** Runtime guard used when adapters register models at startup. */
+export function isDataClassification(value: unknown): value is DataClassification {
+  return DATA_CLASSIFICATIONS.some((classification) => classification === value);
 }
 
 /**

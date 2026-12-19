@@ -7,7 +7,7 @@ import {
   type ExportFieldReference,
   type UserDataExport,
 } from "../../domain/user-data-export.js";
-import type { DataSubjectResolver } from "../ports/data-subject-resolver.js";
+import type { ExportSubjectSource } from "../ports/export-subject-source.js";
 
 export interface ExportUserDataCommand {
   readonly subjectId: string;
@@ -27,7 +27,7 @@ export type ExportUserDataError = ValidationError | DataSubjectNotFoundError;
  */
 export class ExportUserData {
   constructor(
-    private readonly resolver: DataSubjectResolver,
+    private readonly resolver: ExportSubjectSource,
     private readonly classifications: ClassificationLookup,
   ) {}
 

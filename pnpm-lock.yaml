@@ -740,6 +740,9 @@ importers:
       '@verixa/authorization':
         specifier: workspace:*
         version: link:../packages/authorization
+      '@verixa/compliance':
+        specifier: workspace:*
+        version: link:../packages/compliance
       '@verixa/config':
         specifier: workspace:*
         version: link:../packages/config
@@ -749,6 +752,9 @@ importers:
       '@verixa/database':
         specifier: workspace:*
         version: link:../packages/database
+      '@verixa/governance':
+        specifier: workspace:*
+        version: link:../packages/governance
       '@verixa/identity':
         specifier: workspace:*
         version: link:../packages/identity
@@ -767,6 +773,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
       supertest:
         specifier: ^7.3.2
         version: 7.3.2(supports-color@7.2.0)

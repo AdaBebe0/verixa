@@ -17,7 +17,7 @@ resolves the subject, and delegates the export decision.
 `ExportUserData.execute` performs these steps:
 
 1. Rejects an empty subject id before doing any lookup.
-2. Calls the injected `DataSubjectResolver` port and propagates a
+2. Calls the injected `ExportSubjectSource` port and propagates a
    `DataSubjectNotFoundError` as a `Result` error.
 3. Verifies that the resolver returned a manifest for the requested subject.
 4. Passes the manifest, classification lookup, and export timestamp to the

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { classificationRegistry } from "../infrastructure/classification-registry.js";
 
-import type { DataSubjectManifest } from "./data-subject.js";
+import type { ExportSubjectManifest } from "./export-subject.js";
 import {
   USER_DATA_EXPORT_SCHEMA,
   USER_DATA_EXPORT_SCHEMA_VERSION,
@@ -15,7 +15,7 @@ import {
 const SUBJECT_ID = "user-1";
 const EXPORTED_AT = new Date("2026-12-18T12:00:00.000Z");
 
-function exportOf(manifest: DataSubjectManifest): UserDataExport {
+function exportOf(manifest: ExportSubjectManifest): UserDataExport {
   const result = buildUserDataExport({
     manifest,
     classifications: classificationRegistry,
@@ -293,7 +293,7 @@ describe("buildUserDataExport", () => {
   });
 
   it("includes non-personal fields only when explicitly put in scope", () => {
-    const manifest: DataSubjectManifest = {
+    const manifest: ExportSubjectManifest = {
       subjectId: SUBJECT_ID,
       contexts: [
         {
