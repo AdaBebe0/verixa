@@ -8,11 +8,11 @@
 # because pnpm workspaces need the whole workspace — apps/api can't be built
 # in isolation from the packages it depends on.
 #
-# Base image: node:24-alpine
+# Base image: node:22-alpine
 # Pinned image digest: sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 # Base digest pin documented to guarantee build reproducibility and prevent base image drift.
 
-ARG NODE_IMAGE=node:24-alpine
+ARG NODE_IMAGE=node:22-alpine
 
 FROM ${NODE_IMAGE} AS base
 RUN corepack enable
@@ -157,6 +157,11 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ARG VERIXA_BUILD_VERSION=unknown
 ENV VERIXA_BUILD_VERSION=$VERIXA_BUILD_VERSION
+
+# Pull in Alpine security patches published after the node:22-alpine tag was
+# cut, so a fixed OS advisory (e.g. busybox CVE-2026-124747, fixed in
+# 1.38.0-r12) does not wait on an upstream image rebuild to clear the scan.
+RUN apk upgrade --no-cache
 
 # The package manager and the compiler toolchain's headers are in the base
 # image because the base image is also used for building. In here they are

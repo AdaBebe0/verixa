@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 
 # Read-only token. Nothing in this workflow writes to the repository, comments
 # on a pull request or publishes anything, so a compromised step or dependency
