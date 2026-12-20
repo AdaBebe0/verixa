@@ -34,6 +34,10 @@ describe("Composition Root boot smoke test", () => {
 
     // Compliance metadata is validated when the container loads.
     expect(container.compliance.classificationRegistry).toBeDefined();
+    // Readiness registry has the live dependency probes wired in
+    expect(container.observability?.healthCheckRegistry.getRegisteredNames()).toEqual(
+      expect.arrayContaining(["postgres", "redis"]),
+    );
 
     await container.dispose();
   });
