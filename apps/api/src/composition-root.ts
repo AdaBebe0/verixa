@@ -23,11 +23,11 @@ import {
   ConfirmEmailVerification,
   ConfirmPasswordReset,
   NoSessionsRevoker,
-  NullCredentialNotifier,
   PrismaCredentialsUnitOfWork,
   RegisterUserWithPassword,
   RequestEmailVerification,
   RequestPasswordReset,
+  type CredentialNotifier,
 } from "@verixa/credentials";
 import {
   createPrismaClient,
@@ -73,17 +73,29 @@ import {
   WebAuthnAssertionVerifier,
   WebAuthnAttestationVerifier,
 } from "@verixa/mfa";
-import type { NotificationComposition, NotificationWorker } from "@verixa/notifications";
+import {
+  GetNotificationPreferences,
+  NoopNotificationSender,
+  NotificationCredentialNotifier,
+  PrismaNotificationPreferenceRepository,
+  UpdateNotificationPreferences,
+  type NotificationComposition,
+  type NotificationSender,
+  type NotificationWorker,
+} from "@verixa/notifications";
 import {
   InMemoryRevocationList,
   InMemorySessionAuditLogger,
   IssueSession,
   JwtTokenSigner,
+  ListActiveSessions,
   Logout,
+  LogoutEverywhere,
   PrismaSessionRepository,
   RefreshAccessToken,
   SessionExpiryPolicy,
   SigningKeyProvider,
+  type TokenSigner,
 } from "@verixa/sessions";
 import {
   BruteForcePolicy,
@@ -355,6 +367,10 @@ export interface SessionUseCases {
   readonly issueSession: IssueSession;
   readonly refreshAccessToken: RefreshAccessToken;
   readonly logout: Logout;
+  readonly listActiveSessions: ListActiveSessions;
+  readonly logoutEverywhere: LogoutEverywhere;
+  /** Verifies bearer access tokens so session routes identify the caller from a signed token. */
+  readonly accessTokens: TokenSigner;
 }
 
 export interface GovernanceUseCases {
@@ -377,6 +393,8 @@ export interface Container {
   readonly governancePolicies?: PolicyRouteDependencies;
   readonly notifications: {
     readonly worker: NotificationWorker | undefined;
+    readonly getPreferences: GetNotificationPreferences;
+    readonly updatePreferences: UpdateNotificationPreferences;
   };
   readonly sessions?: SessionUseCases;
   readonly rateLimiter?: RateLimiter;
@@ -421,6 +439,8 @@ export interface ContainerOverrides {
   readonly notificationComposition?: NotificationComposition | undefined;
   /** Compliance erasure workflow supplied by its application-layer adapters. */
   readonly erasure?: ErasureWorkflowUseCases | undefined;
+  readonly notificationSender?: NotificationSender | undefined;
+  readonly credentialNotifier?: CredentialNotifier | undefined;
 }
 
 /**
@@ -478,10 +498,18 @@ export function buildContainer(
   const passwordHasher = new Argon2PasswordHasher();
   const credentialsUnitOfWork = new PrismaCredentialsUnitOfWork(prisma);
 
-  // Default adapters until the real ones are wired: `NullCredentialNotifier` delivers nothing and
-  // never logs tokens, `NoSessionsRevoker` revokes nothing, and `NoopRateLimiter` allows every
-  // request. The call sites already exist, so wiring the real adapters needs no use-case changes.
-  const credentialNotifier = new NullCredentialNotifier();
+  // Real credential email delivery via `@verixa/notifications` templates and the configured
+  // `NotificationSender` (defaults to `NoopNotificationSender` when no transport is wired).
+  const notificationSender: NotificationSender =
+    overrides.notificationSender ?? new NoopNotificationSender();
+  const credentialNotifier: CredentialNotifier =
+    overrides.credentialNotifier ??
+    new NotificationCredentialNotifier(notificationSender, {
+      baseUrl: process.env["APP_BASE_URL"],
+    });
+  const notificationPreferences = new PrismaNotificationPreferenceRepository(
+    prisma.notificationPreference,
+  );
   const sessionRevoker = new NoSessionsRevoker();
   const rateLimiter: RateLimiter =
     overrides.rateLimiter ??
@@ -676,6 +704,8 @@ export function buildContainer(
     ...(overrides.erasure === undefined ? {} : { erasure: overrides.erasure }),
     notifications: {
       worker: notificationComposition?.worker,
+      getPreferences: new GetNotificationPreferences(notificationPreferences),
+      updatePreferences: new UpdateNotificationPreferences(notificationPreferences),
     },
     sessions: {
       issueSession: new IssueSession(
@@ -705,6 +735,21 @@ export function buildContainer(
         rateLimiter,
       ),
       logout: new Logout(new PrismaSessionRepository(prisma), new InMemoryRevocationList()),
+      listActiveSessions: new ListActiveSessions(
+        new PrismaSessionRepository(prisma),
+        SessionExpiryPolicy.default(),
+      ),
+      logoutEverywhere: new LogoutEverywhere(
+        new PrismaSessionRepository(prisma),
+        new InMemoryRevocationList(),
+      ),
+      accessTokens: new JwtTokenSigner(
+        new SigningKeyProvider({
+          secret:
+            process.env["SESSION_ACCESS_TOKEN_SECRET"] ??
+            "verixa-development-secret-key-at-least-32-chars-long",
+        }),
+      ),
     },
     mfa: {
       registerWebAuthnCredential,
