@@ -13,7 +13,12 @@ import {
   type AuditEventReader,
   type AuditTransaction,
 } from "@verixa/audit";
-import { PrismaAuthorizationRepository, type AuthorizationRepository } from "@verixa/authorization";
+import {
+  CachedAuthorizationRepository,
+  PrismaAuthorizationRepository,
+  type AuthorizationRepository,
+} from "@verixa/authorization";
+import type { ErasureWorkflowUseCases } from "@verixa/compliance";
 import { loadConfig, type Config } from "@verixa/config";
 import {
   Argon2PasswordHasher,
@@ -102,9 +107,11 @@ import {
 } from "@verixa/sessions";
 import {
   BruteForcePolicy,
+  InMemoryCachePort,
   InMemoryBruteForceAttemptStore,
   InMemoryEventPublisher,
   NoopRateLimiter,
+  type CachePort,
   type DomainEventPublisher,
   type RateLimiter,
 } from "@verixa/shared-kernel";
@@ -459,6 +466,8 @@ export interface Container {
   readonly rateLimiter?: RateLimiter;
   /** Compliance case management. Absent in partial test containers. */
   readonly governance?: GovernanceUseCases;
+  /** Erasure request workflow; absent until the compliance use cases are wired. */
+  readonly erasure?: ErasureWorkflowUseCases;
   /**
    * Drains any queued audit writes, then releases the database connection.
    * Call on shutdown.
@@ -488,6 +497,8 @@ export interface ContainerOverrides {
   readonly queryAuditEvents?: QueryAuditEvents | undefined;
   readonly exportAuditEvents?: ExportAuditEvents | undefined;
   readonly rateLimiter?: RateLimiter | undefined;
+  /** Shared cache backing permission-check and reference-data caching. */
+  readonly cache?: CachePort | undefined;
   /** Inject the shared Redis client for tests instead of letting the container construct one. */
   readonly sharedRedis?: Redis | undefined;
   /** Overrides the Redis client used by the readiness probe (tests and embedded runtimes). */
@@ -496,6 +507,8 @@ export interface ContainerOverrides {
   readonly poolStats?: (() => PostgresPoolStats) | undefined;
   /** Notification subscribers and worker supplied by the notification phase. */
   readonly notificationComposition?: NotificationComposition | undefined;
+  /** Compliance erasure workflow supplied by its application-layer adapters. */
+  readonly erasure?: ErasureWorkflowUseCases | undefined;
   readonly notificationSender?: NotificationSender | undefined;
   readonly credentialNotifier?: CredentialNotifier | undefined;
 }
@@ -565,7 +578,11 @@ export function buildContainer(
   const users = new PrismaUserRepository(prisma);
   const organizations = new PrismaOrganizationRepository(prisma);
   const memberships = new PrismaOrganizationMembershipRepository(prisma);
-  const authorization = new PrismaAuthorizationRepository(prisma);
+  const cache = overrides.cache ?? new InMemoryCachePort();
+  const authorization = new CachedAuthorizationRepository(
+    new PrismaAuthorizationRepository(prisma),
+    cache,
+  );
   const invitations = new PrismaInvitationRepository(prisma);
   const unitOfWork = new PrismaUnitOfWork(prisma);
 
@@ -813,6 +830,7 @@ export function buildContainer(
       authorization,
       redis === undefined ? undefined : new RedisComplianceCaseRepository(redis),
     ),
+    ...(overrides.erasure === undefined ? {} : { erasure: overrides.erasure }),
     notifications: {
       worker: notificationComposition?.worker,
       getPreferences: new GetNotificationPreferences(notificationPreferences),
