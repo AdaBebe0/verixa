@@ -14,7 +14,7 @@ import {
   type AuditTransaction,
 } from "@verixa/audit";
 import { PrismaAuthorizationRepository, type AuthorizationRepository } from "@verixa/authorization";
-import { loadConfig } from "@verixa/config";
+import { loadConfig, type Config } from "@verixa/config";
 import {
   Argon2PasswordHasher,
   AuthenticateWithPassword,
@@ -27,7 +27,12 @@ import {
   RequestEmailVerification,
   RequestPasswordReset,
 } from "@verixa/credentials";
-import { createPrismaClient, type PrismaClient } from "@verixa/database";
+import {
+  createPrismaClient,
+  getPostgresPoolStats,
+  type PostgresPoolStats,
+  type PrismaClient,
+} from "@verixa/database";
 import {
   GetComplianceCase,
   InMemoryComplianceCaseRepository,
@@ -125,8 +130,7 @@ import type { PolicyRouteDependencies } from "./routes/policy.js";
  * `DATABASE_POOL_TIMEOUT_SECONDS`). Explicit `connection_limit` and `pool_timeout` parameters in
  * `DATABASE_URL` still win (see `pgPoolConfig` in @verixa/database).
  */
-function createConfiguredPrismaClient(): PrismaClient {
-  const config = loadConfig();
+function createConfiguredPrismaClient(config: Config): PrismaClient {
   return createPrismaClient(config.DATABASE_URL, {
     poolSize: config.DATABASE_POOL_SIZE,
     poolTimeoutSeconds: config.DATABASE_POOL_TIMEOUT_SECONDS,
@@ -152,6 +156,99 @@ function createConfiguredRedisClient(): Redis {
   });
 
   return client;
+}
+
+/**
+ * Creates a lazy Redis client for the readiness probe.
+ *
+ * `lazyConnect` keeps construction side-effect free in tests and on processes
+ * that have not yet served traffic. The error listener is mandatory: ioredis
+ * emits `error` while reconnecting and Node treats an unhandled error event as
+ * a crash. The probe itself reports the outage through `/health/ready`.
+ */
+function createReadinessRedisClient(url: string): {
+  ping: () => Promise<string>;
+  disconnect: () => void;
+} {
+  const client = new Redis(url, {
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 1000,
+    retryStrategy: () => null,
+  });
+  client.on("error", () => {});
+
+  let connecting: Promise<void> | undefined;
+
+  return {
+    ping: async () => {
+      if (client.status !== "ready") {
+        if (connecting === undefined) {
+          connecting = client.connect().finally(() => {
+            connecting = undefined;
+          });
+        }
+        await connecting;
+      }
+      return client.ping();
+    },
+    disconnect: () => {
+      client.disconnect();
+    },
+  };
+}
+
+interface ReadinessRuntimeConfig {
+  readonly redisUrl: string;
+  readonly poolUtilizationThresholdPercent: number;
+}
+
+/**
+ * Uses validated config when the container builds its own dependencies and
+ * falls back to the same defaults when tests inject a Prisma client without
+ * supplying the full application environment.
+ */
+function readinessRuntimeConfig(config?: Config): ReadinessRuntimeConfig {
+  if (config !== undefined) {
+    return {
+      redisUrl: config.REDIS_URL,
+      poolUtilizationThresholdPercent: config.HEALTH_DB_POOL_UTILIZATION_THRESHOLD,
+    };
+  }
+
+  const rawThreshold = process.env["HEALTH_DB_POOL_UTILIZATION_THRESHOLD"];
+  const parsedThreshold =
+    rawThreshold === undefined || rawThreshold === "" ? 80 : Number(rawThreshold);
+  const poolUtilizationThresholdPercent =
+    Number.isInteger(parsedThreshold) && parsedThreshold >= 1 && parsedThreshold <= 100
+      ? parsedThreshold
+      : 80;
+
+  return {
+    redisUrl: process.env["REDIS_URL"] ?? "redis://localhost:6379",
+    poolUtilizationThresholdPercent,
+  };
+}
+
+/**
+ * Builds Prisma together with the config values the readiness probe needs.
+ * When a client is injected the full application environment is not required,
+ * so only the readiness fallbacks are resolved.
+ */
+function buildPrismaWithReadiness(prismaClient?: PrismaClient): {
+  readonly prisma: PrismaClient;
+  readonly readinessConfig: ReadinessRuntimeConfig;
+} {
+  if (prismaClient !== undefined) {
+    return { prisma: prismaClient, readinessConfig: readinessRuntimeConfig() };
+  }
+
+  const config = loadConfig();
+  return {
+    prisma: createConfiguredPrismaClient(config),
+    readinessConfig: readinessRuntimeConfig(config),
+  };
 }
 
 /**
@@ -356,8 +453,12 @@ export interface ContainerOverrides {
   readonly queryAuditEvents?: QueryAuditEvents | undefined;
   readonly exportAuditEvents?: ExportAuditEvents | undefined;
   readonly rateLimiter?: RateLimiter | undefined;
-  /** Inject a Redis client for tests instead of letting the container construct one. */
-  readonly redis?: Redis | undefined;
+  /** Inject the shared Redis client for tests instead of letting the container construct one. */
+  readonly sharedRedis?: Redis | undefined;
+  /** Overrides the Redis client used by the readiness probe (tests and embedded runtimes). */
+  readonly redis?: { ping: () => Promise<string>; disconnect?: () => void } | undefined;
+  /** Overrides the Postgres pool snapshot reported by the readiness probe. */
+  readonly poolStats?: (() => PostgresPoolStats) | undefined;
   /** Notification subscribers and worker supplied by the notification phase. */
   readonly notificationComposition?: NotificationComposition | undefined;
 }
@@ -403,20 +504,25 @@ export function buildContainer(
   prismaClient?: PrismaClient,
   overrides: ContainerOverrides = {},
 ): Container {
-  const prisma = prismaClient ?? createConfiguredPrismaClient();
+  const { prisma, readinessConfig } = buildPrismaWithReadiness(prismaClient);
+  const readinessRedis = overrides.redis ?? createReadinessRedisClient(readinessConfig.redisUrl);
+  const poolStats =
+    overrides.poolStats ?? ((): PostgresPoolStats | undefined => getPostgresPoolStats(prisma));
   // Redis is used only when REDIS_URL is configured (production compose requires
   // it). Without it, a single instance keeps the in-memory adapters, so the
   // Postgres-only quickstart still boots.
   const redis =
-    overrides.redis ??
+    overrides.sharedRedis ??
     (process.env["NODE_ENV"] === "test" || process.env["REDIS_URL"] === undefined
       ? undefined
       : createConfiguredRedisClient());
-  const ownsRedis = overrides.redis === undefined && redis !== undefined;
+  const ownsRedis = overrides.sharedRedis === undefined && redis !== undefined;
   const observability = createObservabilityComponents({
     environment: process.env["NODE_ENV"],
     prisma,
-    ...(redis !== undefined ? { redis } : {}),
+    redis: readinessRedis,
+    poolStats,
+    poolUtilizationThresholdPercent: readinessConfig.poolUtilizationThresholdPercent,
   });
 
   const users = new PrismaUserRepository(prisma);
@@ -695,6 +801,7 @@ export function buildContainer(
       if (ownsRedis && redis !== undefined) {
         redis.disconnect();
       }
+      readinessRedis.disconnect?.();
       await prisma.$disconnect();
     },
   };
