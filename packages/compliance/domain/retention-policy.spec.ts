@@ -1,5 +1,4 @@
 import { Result } from "@verixa/shared-kernel";
-import { Result } from "@verixa/shared-kernel";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -26,13 +25,7 @@ describe("RetentionPolicy", () => {
     });
 
     it("creates a context-override policy", () => {
-      const result = RetentionPolicy.create(
-        "restricted",
-        2555,
-        "creation",
-        "hard-delete",
-        "audit",
-      );
+      const result = RetentionPolicy.create("restricted", 2555, "creation", "hard-delete", "audit");
 
       expect(Result.isOk(result)).toBe(true);
       if (Result.isOk(result)) {
@@ -81,13 +74,7 @@ describe("RetentionPolicy", () => {
     });
 
     it("trims whitespace from context override", () => {
-      const result = RetentionPolicy.create(
-        "sensitive",
-        90,
-        "creation",
-        "anonymize",
-        "  audit  ",
-      );
+      const result = RetentionPolicy.create("sensitive", 90, "creation", "anonymize", "  audit  ");
 
       expect(Result.isOk(result)).toBe(true);
       if (Result.isOk(result)) {

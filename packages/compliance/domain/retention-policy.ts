@@ -1,5 +1,5 @@
 import { Result, ValidationError } from "@verixa/shared-kernel";
-import { Result, ValidationError } from "@verixa/shared-kernel";
+
 import type { DataClassification } from "./data-classification.js";
 
 /**
@@ -14,7 +14,11 @@ import type { DataClassification } from "./data-classification.js";
  * - `flag-for-review`: Mark the record for manual inspection before action,
  *   e.g. if retention/erasure rules conflict or business context is ambiguous.
  */
-export const RETENTION_POST_EXPIRY_ACTIONS = ["anonymize", "hard-delete", "flag-for-review"] as const;
+export const RETENTION_POST_EXPIRY_ACTIONS = [
+  "anonymize",
+  "hard-delete",
+  "flag-for-review",
+] as const;
 export type RetentionPostExpiryAction = (typeof RETENTION_POST_EXPIRY_ACTIONS)[number];
 
 /**
@@ -105,7 +109,9 @@ export class RetentionPolicy {
     this.periodDays = periodDays;
     this.triggerEvent = triggerEvent;
     this.postExpiryAction = postExpiryAction;
-    this.contextOverride = contextOverride;
+    if (contextOverride !== undefined) {
+      this.contextOverride = contextOverride;
+    }
   }
 
   /**
@@ -136,9 +142,7 @@ export class RetentionPolicy {
     }
 
     if (Object.keys(fieldErrors).length > 0) {
-      return Result.err(
-        new ValidationError("Retention policy validation failed.", fieldErrors),
-      );
+      return Result.err(new ValidationError("Retention policy validation failed.", fieldErrors));
     }
 
     return Result.ok(
@@ -213,7 +217,9 @@ export class RetentionPolicySet {
    * @param policyList - List of retention policies to validate and organize.
    * @returns A validated, immutable policy set, or a ValidationError if invalid.
    */
-  static create(policyList: readonly RetentionPolicy[]): Result<RetentionPolicySet, ValidationError> {
+  static create(
+    policyList: readonly RetentionPolicy[],
+  ): Result<RetentionPolicySet, ValidationError> {
     const fieldErrors: Record<string, string[]> = {};
     const policies = new Map<DataClassification, Map<string, RetentionPolicy>>();
 
@@ -242,7 +248,7 @@ export class RetentionPolicySet {
 
     // Validate that every context override has a corresponding global default.
     for (const [classification, contextPolicies] of policies) {
-      for (const [context, policy] of contextPolicies) {
+      for (const context of contextPolicies.keys()) {
         if (context !== "" && !contextPolicies.has("")) {
           if (!fieldErrors["policies"]) {
             fieldErrors["policies"] = [];

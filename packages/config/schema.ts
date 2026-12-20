@@ -486,7 +486,11 @@ export const rateLimitAllowlistSchema = z.object({
  * Post-expiry action for a retention policy: what happens to data when the
  * retention period expires.
  */
-export const RETENTION_POST_EXPIRY_ACTIONS = ["anonymize", "hard-delete", "flag-for-review"] as const;
+export const RETENTION_POST_EXPIRY_ACTIONS = [
+  "anonymize",
+  "hard-delete",
+  "flag-for-review",
+] as const;
 export type RetentionPostExpiryActionConfig = (typeof RETENTION_POST_EXPIRY_ACTIONS)[number];
 
 /**
@@ -530,8 +534,8 @@ export const retentionPolicyConfigSchema = z.object({
     .enum(["public", "internal", "sensitive", "restricted"] as const)
     .describe("Data classification this policy applies to"),
 
-  periodDays: z
-    .coerce.number()
+  periodDays: z.coerce
+    .number()
     .int("Retention period must be an integer")
     .positive("Retention period must be positive")
     .describe("Retention duration in days"),
@@ -549,8 +553,8 @@ export const retentionPolicyConfigSchema = z.object({
       z.string().describe("Bounded context name (e.g., 'audit', 'identity')"),
       z
         .object({
-          periodDays: z
-            .coerce.number()
+          periodDays: z.coerce
+            .number()
             .int("Retention period must be an integer")
             .positive("Retention period must be positive")
             .describe("Context-specific retention duration in days"),
