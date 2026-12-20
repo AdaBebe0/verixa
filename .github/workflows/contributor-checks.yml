@@ -62,6 +62,10 @@ jobs:
       # makes the failure legible: "architecture" failing says something
       # different from "lint" failing.
       - name: Domain and application layers must not import infrastructure
+        # Same heap as the main lint job: if ESLint ran out of memory here, the
+        # grep below would find nothing and the check would pass silently.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           set -eu
           if pnpm lint 2>&1 | tee lint.log | grep -q "must not import infrastructure"; then

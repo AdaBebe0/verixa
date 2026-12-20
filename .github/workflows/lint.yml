@@ -64,6 +64,8 @@ jobs:
           echo "::add-matcher::/tmp/tsc-matcher.json"
 
       - name: ESLint
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm lint
 
       - name: Check formatting
