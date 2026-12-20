@@ -25,6 +25,16 @@ export type {
   DataSubjectModelManifest,
   DataSubjectRecord,
 } from "./domain/data-subject-manifest.js";
+export {
+  isRetentionEnforcementAction,
+  isRetentionEnforcementTrigger,
+  RETENTION_ENFORCEMENT_ACTIONS,
+  RETENTION_ENFORCEMENT_TRIGGERS,
+} from "./domain/retention-enforcement.js";
+export type {
+  RetentionEnforcementAction,
+  RetentionEnforcementTrigger,
+} from "./domain/retention-enforcement.js";
 
 // Domain: GDPR export document
 export type {
@@ -53,6 +63,22 @@ export type {
   ClassifiedModelSource,
 } from "./application/ports/classified-model-source.js";
 export type { ExportSubjectSource } from "./application/ports/export-subject-source.js";
+
+export type {
+  ExpiredRetentionRecord,
+  RetentionActionKey,
+  RetentionActionLog,
+  RetentionActionOutcome,
+  RetentionActionRecord,
+  RetentionApplyOutcome,
+  RetentionHoldDecision,
+  RetentionHoldQuery,
+  RetentionLegalHoldGate,
+  RetentionPolicyCatalog,
+  RetentionPolicyView,
+  RetentionTarget,
+  RetentionTargetQuery,
+} from "./application/ports/retention-enforcement.js";
 
 // Application: registry and cross-context resolver
 export { InMemoryClassifiedModelRegistry } from "./application/classified-model-registry.js";
@@ -84,3 +110,11 @@ export {
   collectPrismaScalarFields,
   createDefaultClassificationRegistry,
 } from "./infrastructure/classification-registry.js";
+
+// Infrastructure: scheduled retention enforcement
+export { InMemoryRetentionActionLog } from "./infrastructure/in-memory-retention-action-log.js";
+export { RetentionEnforcementJob } from "./infrastructure/jobs/retention-enforcement-job.js";
+export type {
+  RetentionEnforcementJobOptions,
+  RetentionRunSummary,
+} from "./infrastructure/jobs/retention-enforcement-job.js";
