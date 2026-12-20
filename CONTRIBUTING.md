@@ -191,3 +191,23 @@ Opening a PR pre-fills [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST
 and opening an issue offers [`.github/ISSUE_TEMPLATE/bug_report.md`](.github/ISSUE_TEMPLATE/bug_report.md).
 [`.github/CODEOWNERS`](.github/CODEOWNERS) automatically requests the relevant
 reviewers.
+
+## Contributor recognition
+
+The README contributors table names contribution types — code, documentation,
+review, design, ideas, infrastructure, tests, bug reports, answering
+questions, translation — because counting commits alone undervalues the
+docs, triage and review work a project depends on.
+
+How it works: when a pull request merges, a maintainer labels it
+`recognition:<type>` for each kind of contribution it represents (for
+example `recognition:doc` and `recognition:review`), and the
+`contributors` workflow updates `.all-contributorsrc` and the README table
+automatically. No action is needed from the contributor.
+
+To request recognition for work that did not arrive as a pull request
+(design, triage, community support), open an issue naming the person and
+the contribution type; a maintainer adds the entry by running
+`node scripts/update-contributors.mjs --login <login> --labels recognition:<type>`
+or by labelling their next merged PR. Recognition is about visibility, not
+ranking: entries are alphabetical and types are listed, never scored.
