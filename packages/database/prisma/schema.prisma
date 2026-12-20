@@ -666,6 +666,10 @@ model MfaMethod {
 
   lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
 
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastUsedStep   Int?      @map("last_used_step")
+
   createdAt DateTime @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
 
@@ -735,9 +739,10 @@ model Session {
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
 
-  /// Supports "this user's active sessions" (Issue 095's `ListActiveSessions`)
-  /// and `LogoutEverywhere`'s bulk revoke.
-  @@index([userId])
+  /// Composite `(user_id, revoked_at)` supports both "this user's active sessions"
+  /// (`revoked_at IS NULL`) and `LogoutEverywhere` (`user_id = $1`) via prefix scan,
+  /// replacing the single-column `user_id` index without extra write amplification.
+  @@index([userId, revokedAt])
   /// Supports an expiry sweep, the same shape as the token tables above.
   @@index([expiresAt])
   @@map("sessions")

@@ -3,14 +3,6 @@ export type {
   BruteForceAttemptStore,
 } from "./application/ports/brute-force-attempt-store.js";
 export {
-  DEFAULT_CACHE_TTLS_SECONDS,
-  formatCacheKey,
-  InMemoryCachePort,
-  isValidCacheKey,
-  NoopCachePort,
-} from "./application/ports/cache-port.js";
-export type { CachePort } from "./application/ports/cache-port.js";
-export {
   BruteForcePolicy,
   DEFAULT_BRUTE_FORCE_THRESHOLDS,
 } from "./application/services/brute-force-policy.js";
@@ -51,6 +43,15 @@ export {
   TENANT_CONTEXT_SETTING,
 } from "./infrastructure/tenant-context.js";
 export { NoopRateLimiter } from "./infrastructure/adapters/noop-rate-limiter.js";
+export {
+  DEFAULT_CACHE_TTLS_SECONDS,
+  InMemoryCachePort,
+  NoopCachePort,
+  formatCacheKey,
+  isValidCacheKey,
+  type CachePort,
+} from "./application/ports/cache-port.js";
+export { RedisCacheAdapter, type RedisCacheClient } from "./infrastructure/redis-cache.js";
 export {
   RateLimitExceededError,
   type RateLimitKey,
