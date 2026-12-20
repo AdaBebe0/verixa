@@ -62,7 +62,7 @@ export function registerContextRoutes<TLogger extends FastifyBaseLogger>(
     {
       prefix: "/verification",
       plugin: (scope) => {
-        registerVerificationRoutes(scope);
+        registerVerificationRoutes(scope, container);
       },
     },
     {
