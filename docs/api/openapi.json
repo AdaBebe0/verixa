@@ -691,6 +691,83 @@
         }
       }
     },
+    "/auth/sessions": {
+      "get": {
+        "operationId": "getAuthSessions",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "GET /auth/sessions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/auth/sessions/{sessionId}": {
+      "delete": {
+        "operationId": "deleteAuthSessionsSessionId",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "DELETE /auth/sessions/{sessionId}",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
+    "/auth/sessions/logout-everywhere": {
+      "post": {
+        "operationId": "postAuthSessionsLogoutEverywhere",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "POST /auth/sessions/logout-everywhere",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutEverywhereBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        }
+      }
+    },
     "/auth/verify-email": {
       "post": {
         "operationId": "postAuthVerifyEmail",
@@ -1316,6 +1393,11 @@
         },
         "additionalProperties": false
       },
+      "LogoutEverywhereBody": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "QueryAuditEventsQuery": {
         "type": "object",
         "properties": {
@@ -1441,13 +1523,22 @@
         ],
         "additionalProperties": false
       },
+      "SessionIdParams": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
       "SubmitVerificationBody": {
         "type": "object",
         "properties": {
           "subjectUserId": {
-            "type": "string"
-          },
-          "orgId": {
             "type": "string"
           },
           "verificationType": {
@@ -1456,7 +1547,6 @@
         },
         "required": [
           "subjectUserId",
-          "orgId",
           "verificationType"
         ],
         "additionalProperties": false
