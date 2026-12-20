@@ -164,8 +164,10 @@ export const rawEnvSchema = z.object({
   DATABASE_URL: z.string().url().default("postgres://verixa:verixa@localhost:5432/verixa"),
 
   /**
-   * Maximum Postgres connections this process holds open. Size it as peak concurrent database
-   * requests divided by app instances, rounded up modestly, not as high as the database allows.
+   * Maximum Postgres connections this process holds open. Start at 10 per instance, then apply the
+   * budget formula in docs/performance/pool-sizing.md: keep the total across app instances at or
+   * below 80% of Postgres `max_connections` and clamp the per-instance pool at 10. Local sweeps
+   * showed 20 and 40 did not improve throughput and worsened p95 under contention.
    *
    * Raising it rarely fixes pool timeouts: each connection is a separate Postgres process, and
    * beyond the available cores they compete for CPU and locks, so throughput falls. Timeouts under
@@ -186,6 +188,23 @@ export const rawEnvSchema = z.object({
    * the real problem.
    */
   DATABASE_POOL_TIMEOUT_SECONDS: z.coerce.number().int().positive().max(300).default(10),
+
+  /**
+   * Readiness probe fails when active Postgres pool connections exceed this
+   * percentage of the configured pool size (`DATABASE_POOL_SIZE` or a
+   * `connection_limit` in `DATABASE_URL`).
+   *
+   * This belongs to readiness, not liveness. A saturated pool means the
+   * process is healthy but should stop receiving new traffic until connections
+   * free up; restarting it would only drop in-flight requests.
+   */
+  HEALTH_DB_POOL_UTILIZATION_THRESHOLD: z.coerce.number().int().min(1).max(100).default(80),
+
+  /**
+   * Duration threshold in milliseconds above which Prisma query events are logged as slow
+   * queries in non-production environments. `0` logs every query for targeted debugging.
+   */
+  SLOW_QUERY_THRESHOLD_MS: z.coerce.number().int().min(0).default(100),
 
   /**
    * Connection string for the revocation-list store used by
