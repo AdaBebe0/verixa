@@ -30,6 +30,7 @@ export const COMPLIANCE_CONTEXTS = [
   "authorization",
   "governance",
   "audit",
+  "notifications",
 ] as const;
 export type ComplianceContext = (typeof COMPLIANCE_CONTEXTS)[number];
 

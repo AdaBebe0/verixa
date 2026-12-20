@@ -50,6 +50,8 @@ type PrismaModelFieldMap = {
   RolePermission: (typeof Prisma.RolePermissionScalarFieldEnum)[keyof typeof Prisma.RolePermissionScalarFieldEnum];
   UserRoleAssignment: (typeof Prisma.UserRoleAssignmentScalarFieldEnum)[keyof typeof Prisma.UserRoleAssignmentScalarFieldEnum];
   MfaMethod: (typeof Prisma.MfaMethodScalarFieldEnum)[keyof typeof Prisma.MfaMethodScalarFieldEnum];
+  WebAuthnCredential: (typeof Prisma.WebAuthnCredentialScalarFieldEnum)[keyof typeof Prisma.WebAuthnCredentialScalarFieldEnum];
+  NotificationPreference: (typeof Prisma.NotificationPreferenceScalarFieldEnum)[keyof typeof Prisma.NotificationPreferenceScalarFieldEnum];
   Session: (typeof Prisma.SessionScalarFieldEnum)[keyof typeof Prisma.SessionScalarFieldEnum];
   RefreshToken: (typeof Prisma.RefreshTokenScalarFieldEnum)[keyof typeof Prisma.RefreshTokenScalarFieldEnum];
   VerificationRequest: (typeof Prisma.VerificationRequestScalarFieldEnum)[keyof typeof Prisma.VerificationRequestScalarFieldEnum];
@@ -217,6 +219,28 @@ const MODEL_DEFINITIONS: readonly ModelDefinitionRecord[] = [
     secret: restrictedSystem(),
     lastUsedAt: direct("sensitive"),
     createdAt: direct("sensitive"),
+    updatedAt: direct("sensitive"),
+  }),
+  defineModel("WebAuthnCredential", "mfa", {
+    id: direct("sensitive"),
+    userId: selfReference("restricted"),
+    mfaMethodId: direct("sensitive"),
+    credentialId: direct("sensitive"),
+    publicKey: restrictedSystem(),
+    signCounter: direct("sensitive"),
+    transports: direct("sensitive"),
+    attestationType: direct("sensitive"),
+    aaguid: direct("sensitive"),
+    deviceName: direct("restricted"),
+    createdAt: direct("sensitive"),
+    lastUsedAt: direct("sensitive"),
+  }),
+  defineModel("NotificationPreference", "notifications", {
+    id: direct("sensitive"),
+    userId: selfReference("restricted"),
+    category: direct("sensitive"),
+    channel: direct("sensitive"),
+    enabled: direct("sensitive"),
     updatedAt: direct("sensitive"),
   }),
   defineModel("Session", "sessions", {
