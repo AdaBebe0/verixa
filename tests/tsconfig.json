@@ -5,6 +5,7 @@
     "noEmit": true,
     "allowJs": true,
     "paths": {
+      "@verixa/shared-kernel": ["../packages/shared-kernel/index.ts"],
       "@verixa/*": ["./node_modules/@verixa/*"]
     }
   },
@@ -14,6 +15,7 @@
     "ci/**/*",
     "e2e/**/*",
     "examples/**/*",
-    "../packages/dev-tooling/**/*"
+    "../packages/dev-tooling/**/*",
+    "../examples/**/*.ts"
   ]
 }
