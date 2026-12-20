@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createPrismaClient,
   createSlowQueryHandler,
+  getPostgresPoolStats,
   pgPoolConfig,
   Prisma,
   PrismaClient,
@@ -151,7 +152,22 @@ describe("createPrismaClient", () => {
     // The constructor returns a proxy, so check its surface, not instanceof.
     expect(typeof client.$connect).toBe("function");
     expect(typeof client.user.findMany).toBe("function");
+
+    // Pool introspection works before the lazy connection is opened and uses
+    // the configured maximum, so readiness can report 0% without connecting.
+    expect(getPostgresPoolStats(client)).toEqual({
+      totalCount: 0,
+      idleCount: 0,
+      activeCount: 0,
+      waitingCount: 0,
+      maxCount: 2,
+    });
     await client.$disconnect();
+  });
+
+  it("returns no pool stats for a client it did not construct", () => {
+    const injected = {} as PrismaClient;
+    expect(getPostgresPoolStats(injected)).toBeUndefined();
   });
 
   it("builds a client with slow-query event capture enabled without connecting", async () => {

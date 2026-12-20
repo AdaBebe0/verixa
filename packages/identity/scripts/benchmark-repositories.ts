@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import { createPrismaClient } from "@verixa/database";
 import { Result } from "@verixa/shared-kernel";
@@ -15,8 +16,21 @@ import { PrismaUserRepository } from "../infrastructure/persistence/prisma-user-
  * the Postgres round trip, so they are only comparable on the same hardware, measured the same way.
  */
 
-const ITERATIONS = Number(process.env["BENCH_ITERATIONS"] ?? 200);
-const WARMUP = Number(process.env["BENCH_WARMUP"] ?? 20);
+const ITERATIONS = positiveIntFromEnv("BENCH_ITERATIONS", 200);
+const WARMUP = positiveIntFromEnv("BENCH_WARMUP", 20);
+const OUTPUT_FILE = process.env["BENCH_OUTPUT_FILE"];
+
+function positiveIntFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  }
+  return parsed;
+}
 const REGRESSION_THRESHOLD_PCT = 20;
 
 interface Measurement {
@@ -39,12 +53,30 @@ function deltaPct(current: number, baseline: number): number {
   return ((current - baseline) / baseline) * 100;
 }
 
-function loadBaseline(path: string | undefined): Map<string, BaselineEntry> {
-  if (!path) return new Map();
+function loadBaseline(file: string | undefined): Map<string, BaselineEntry> {
+  if (!file) return new Map();
   // CLI script: path comes explicitly from operator `--baseline <file>` argument.
   // eslint-disable-next-line security/detect-non-literal-fs-filename
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as readonly BaselineEntry[];
+  const parsed = JSON.parse(readFileSync(file, "utf8")) as readonly BaselineEntry[];
   return new Map(parsed.map((entry) => [entry.operation, entry]));
+}
+
+interface BenchmarkArtifact {
+  readonly schemaVersion: 1;
+  readonly generatedAt: string;
+  readonly runtime: {
+    readonly node: string;
+    readonly platform: string;
+    readonly arch: string;
+  };
+  readonly iterations: number;
+  readonly warmup: number;
+  readonly results: readonly Measurement[];
+}
+
+function round(value: number, places = 3): number {
+  const factor = 10 ** places;
+  return Math.round(value * factor) / factor;
 }
 
 function percentile(sortedMs: number[], p: number): number {
@@ -97,6 +129,39 @@ function makeUser(seed: string): User {
     throw new Error("benchmark fixture setup failed");
   }
   return User.register({ email: email.value, displayName: displayName.value });
+}
+
+function writeBenchmarkArtifact(results: readonly Measurement[]): void {
+  if (OUTPUT_FILE === undefined || OUTPUT_FILE === "") {
+    return;
+  }
+
+  const artifact: BenchmarkArtifact = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    runtime: {
+      node: process.version,
+      platform: process.platform,
+      arch: process.arch,
+    },
+    iterations: ITERATIONS,
+    warmup: WARMUP,
+    results: results.map((result) => ({
+      operation: result.operation,
+      p50: round(result.p50),
+      p95: round(result.p95),
+      p99: round(result.p99),
+      min: round(result.min),
+      max: round(result.max),
+    })),
+  };
+  const resolved = path.resolve(OUTPUT_FILE);
+  // Operator-supplied local/CI output path, not a request value.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  mkdirSync(path.dirname(resolved), { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  writeFileSync(resolved, `${JSON.stringify(artifact, null, 2)}\n`, "utf8");
+  console.log(`\nWrote benchmark results to ${resolved}`);
 }
 
 async function main(): Promise<void> {
@@ -188,6 +253,7 @@ async function main(): Promise<void> {
       // eslint-disable-next-line security/detect-non-literal-fs-filename
       writeFileSync(jsonPath, `${JSON.stringify(results, null, 2)}\n`, "utf8");
     }
+    writeBenchmarkArtifact(results);
   } finally {
     if (seeded.length > 0) {
       await prisma.user.deleteMany({ where: { id: { in: seeded.map((u) => u.id) } } });
