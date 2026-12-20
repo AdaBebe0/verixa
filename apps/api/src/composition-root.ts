@@ -14,6 +14,7 @@ import {
   type AuditTransaction,
 } from "@verixa/audit";
 import { PrismaAuthorizationRepository, type AuthorizationRepository } from "@verixa/authorization";
+import type { ErasureWorkflowUseCases } from "@verixa/compliance";
 import { loadConfig, type Config } from "@verixa/config";
 import {
   Argon2PasswordHasher,
@@ -459,6 +460,8 @@ export interface Container {
   readonly rateLimiter?: RateLimiter;
   /** Compliance case management. Absent in partial test containers. */
   readonly governance?: GovernanceUseCases;
+  /** Erasure request workflow; absent until the compliance use cases are wired. */
+  readonly erasure?: ErasureWorkflowUseCases;
   /**
    * Drains any queued audit writes, then releases the database connection.
    * Call on shutdown.
@@ -496,6 +499,8 @@ export interface ContainerOverrides {
   readonly poolStats?: (() => PostgresPoolStats) | undefined;
   /** Notification subscribers and worker supplied by the notification phase. */
   readonly notificationComposition?: NotificationComposition | undefined;
+  /** Compliance erasure workflow supplied by its application-layer adapters. */
+  readonly erasure?: ErasureWorkflowUseCases | undefined;
   readonly notificationSender?: NotificationSender | undefined;
   readonly credentialNotifier?: CredentialNotifier | undefined;
 }
@@ -813,6 +818,7 @@ export function buildContainer(
       authorization,
       redis === undefined ? undefined : new RedisComplianceCaseRepository(redis),
     ),
+    ...(overrides.erasure === undefined ? {} : { erasure: overrides.erasure }),
     notifications: {
       worker: notificationComposition?.worker,
       getPreferences: new GetNotificationPreferences(notificationPreferences),
