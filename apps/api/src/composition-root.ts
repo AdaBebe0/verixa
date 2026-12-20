@@ -21,11 +21,11 @@ import {
   DEFAULT_LOCKOUT_POLICY,
   ConfirmEmailVerification,
   ConfirmPasswordReset,
-  NullCredentialNotifier,
   PrismaCredentialsUnitOfWork,
   RegisterUserWithPassword,
   RequestEmailVerification,
   RequestPasswordReset,
+  type CredentialNotifier,
 } from "@verixa/credentials";
 import {
   createPrismaClient,
@@ -72,12 +72,22 @@ import {
   WebAuthnAssertionVerifier,
   WebAuthnAttestationVerifier,
 } from "@verixa/mfa";
-import type { NotificationComposition, NotificationWorker } from "@verixa/notifications";
+import {
+  GetNotificationPreferences,
+  NoopNotificationSender,
+  NotificationCredentialNotifier,
+  PrismaNotificationPreferenceRepository,
+  UpdateNotificationPreferences,
+  type NotificationComposition,
+  type NotificationSender,
+  type NotificationWorker,
+} from "@verixa/notifications";
 import {
   InMemoryRevocationList,
   InMemorySessionAuditLogger,
   IssueSession,
   JwtTokenSigner,
+  ListActiveSessions,
   Logout,
   LogoutEverywhere,
   PrismaSessionRepository,
@@ -87,6 +97,7 @@ import {
   SessionsPackageRevoker,
   SigningKeyProvider,
   type RevocationList,
+  type TokenSigner,
 } from "@verixa/sessions";
 import {
   BruteForcePolicy,
@@ -395,6 +406,10 @@ export interface SessionUseCases {
   readonly issueSession: IssueSession;
   readonly refreshAccessToken: RefreshAccessToken;
   readonly logout: Logout;
+  readonly listActiveSessions: ListActiveSessions;
+  readonly logoutEverywhere: LogoutEverywhere;
+  /** Verifies bearer access tokens so session routes identify the caller from a signed token. */
+  readonly accessTokens: TokenSigner;
 }
 
 export interface GovernanceUseCases {
@@ -419,6 +434,8 @@ export interface Container {
   readonly governancePolicies?: PolicyRouteDependencies;
   readonly notifications: {
     readonly worker: NotificationWorker | undefined;
+    readonly getPreferences: GetNotificationPreferences;
+    readonly updatePreferences: UpdateNotificationPreferences;
   };
   readonly sessions?: SessionUseCases;
   readonly rateLimiter?: RateLimiter;
@@ -461,6 +478,8 @@ export interface ContainerOverrides {
   readonly poolStats?: (() => PostgresPoolStats) | undefined;
   /** Notification subscribers and worker supplied by the notification phase. */
   readonly notificationComposition?: NotificationComposition | undefined;
+  readonly notificationSender?: NotificationSender | undefined;
+  readonly credentialNotifier?: CredentialNotifier | undefined;
 }
 
 /**
@@ -537,7 +556,6 @@ export function buildContainer(
   const passwordHasher = new Argon2PasswordHasher();
   const credentialsUnitOfWork = new PrismaCredentialsUnitOfWork(prisma);
 
-  // `NullCredentialNotifier` remains the default notifier until a delivery adapter is configured.
   // Session revocation, rate limiting and brute-force counters share Redis so every API instance
   // observes the same decisions; tests keep the in-memory adapters.
   const sessionRepository = new PrismaSessionRepository(prisma);
@@ -558,7 +576,18 @@ export function buildContainer(
   const logoutEverywhere = new LogoutEverywhere(sessionRepository, revocationList);
   const maxConcurrentSessions = nonNegativeIntFromEnv("SESSION_MAX_CONCURRENT_SESSIONS", 0);
 
-  const credentialNotifier = new NullCredentialNotifier();
+  // Real credential email delivery via `@verixa/notifications` templates and the configured
+  // `NotificationSender` (defaults to `NoopNotificationSender` when no transport is wired).
+  const notificationSender: NotificationSender =
+    overrides.notificationSender ?? new NoopNotificationSender();
+  const credentialNotifier: CredentialNotifier =
+    overrides.credentialNotifier ??
+    new NotificationCredentialNotifier(notificationSender, {
+      baseUrl: process.env["APP_BASE_URL"],
+    });
+  const notificationPreferences = new PrismaNotificationPreferenceRepository(
+    prisma.notificationPreference,
+  );
   const sessionRevoker = new SessionsPackageRevoker(logoutEverywhere);
   const rateLimiter: RateLimiter =
     overrides.rateLimiter ??
@@ -768,6 +797,8 @@ export function buildContainer(
     ),
     notifications: {
       worker: notificationComposition?.worker,
+      getPreferences: new GetNotificationPreferences(notificationPreferences),
+      updatePreferences: new UpdateNotificationPreferences(notificationPreferences),
     },
     sessions: {
       issueSession: new IssueSession(
@@ -786,6 +817,9 @@ export function buildContainer(
         rateLimiter,
       ),
       logout: new Logout(sessionRepository, revocationList),
+      listActiveSessions: new ListActiveSessions(sessionRepository, sessionExpiryPolicy),
+      logoutEverywhere,
+      accessTokens: sessionSigner,
     },
     mfa: {
       registerWebAuthnCredential,
