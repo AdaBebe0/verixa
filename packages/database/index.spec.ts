@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createPrismaClient,
+  getPostgresPoolStats,
   pgPoolConfig,
   Prisma,
   PrismaClient,
@@ -112,6 +113,19 @@ describe("pgPoolConfig", () => {
     });
   });
 
+  it("strips PgBouncer compatibility flags while preserving real connection options", () => {
+    const config = pgPoolConfig(
+      `${base}?pgbouncer=true&statement_cache_size=0&sslmode=require&application_name=verixa-api`,
+      { poolSize: 10, poolTimeoutSeconds: 10 },
+    );
+
+    expect(config).toEqual({
+      connectionString: `${base}?sslmode=require&application_name=verixa-api`,
+      max: 10,
+      connectionTimeoutMillis: 10_000,
+    });
+  });
+
   it("sets no pool options when neither the URL nor the defaults do", () => {
     expect(pgPoolConfig(base)).toEqual({ connectionString: base });
   });
@@ -135,6 +149,21 @@ describe("createPrismaClient", () => {
     // The constructor returns a proxy, so check its surface, not instanceof.
     expect(typeof client.$connect).toBe("function");
     expect(typeof client.user.findMany).toBe("function");
+
+    // Pool introspection works before the lazy connection is opened and uses
+    // the configured maximum, so readiness can report 0% without connecting.
+    expect(getPostgresPoolStats(client)).toEqual({
+      totalCount: 0,
+      idleCount: 0,
+      activeCount: 0,
+      waitingCount: 0,
+      maxCount: 2,
+    });
     await client.$disconnect();
+  });
+
+  it("returns no pool stats for a client it did not construct", () => {
+    const injected = {} as PrismaClient;
+    expect(getPostgresPoolStats(injected)).toBeUndefined();
   });
 });
