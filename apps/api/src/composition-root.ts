@@ -13,7 +13,11 @@ import {
   type AuditEventReader,
   type AuditTransaction,
 } from "@verixa/audit";
-import { PrismaAuthorizationRepository, type AuthorizationRepository } from "@verixa/authorization";
+import {
+  CachedAuthorizationRepository,
+  PrismaAuthorizationRepository,
+  type AuthorizationRepository,
+} from "@verixa/authorization";
 import type { ErasureWorkflowUseCases } from "@verixa/compliance";
 import { loadConfig, type Config } from "@verixa/config";
 import {
@@ -103,9 +107,11 @@ import {
 } from "@verixa/sessions";
 import {
   BruteForcePolicy,
+  InMemoryCachePort,
   InMemoryBruteForceAttemptStore,
   InMemoryEventPublisher,
   NoopRateLimiter,
+  type CachePort,
   type DomainEventPublisher,
   type RateLimiter,
 } from "@verixa/shared-kernel";
@@ -491,6 +497,8 @@ export interface ContainerOverrides {
   readonly queryAuditEvents?: QueryAuditEvents | undefined;
   readonly exportAuditEvents?: ExportAuditEvents | undefined;
   readonly rateLimiter?: RateLimiter | undefined;
+  /** Shared cache backing permission-check and reference-data caching. */
+  readonly cache?: CachePort | undefined;
   /** Inject the shared Redis client for tests instead of letting the container construct one. */
   readonly sharedRedis?: Redis | undefined;
   /** Overrides the Redis client used by the readiness probe (tests and embedded runtimes). */
@@ -570,7 +578,11 @@ export function buildContainer(
   const users = new PrismaUserRepository(prisma);
   const organizations = new PrismaOrganizationRepository(prisma);
   const memberships = new PrismaOrganizationMembershipRepository(prisma);
-  const authorization = new PrismaAuthorizationRepository(prisma);
+  const cache = overrides.cache ?? new InMemoryCachePort();
+  const authorization = new CachedAuthorizationRepository(
+    new PrismaAuthorizationRepository(prisma),
+    cache,
+  );
   const invitations = new PrismaInvitationRepository(prisma);
   const unitOfWork = new PrismaUnitOfWork(prisma);
 

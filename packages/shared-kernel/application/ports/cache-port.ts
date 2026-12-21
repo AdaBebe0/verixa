@@ -1,19 +1,20 @@
 /**
  * Canonical cache key shape: `cache:{context}:{entity}:{id}`.
- * Pattern invalidation uses `*` wildcards (e.g. `cache:authorization:permissions:*`).
+ * Pattern invalidation uses `*` wildcards (e.g. `cache:authorization:permission:*`).
  */
 const CACHE_KEY_REGEX = /^cache:[a-z0-9-]+:[a-z0-9-]+:[A-Za-z0-9_.:-]+$/;
 
 /**
  * Default TTLs (in seconds) per data category, balancing staleness tolerance
- * against database read offload.
+ * against database read offload. Short-lived permission decisions use a short
+ * TTL because a revoked grant must not remain usable if an invalidation fails.
  */
 export const DEFAULT_CACHE_TTLS_SECONDS = {
   /** Slowly changing configuration or catalog data. */
   referenceData: 3600,
   /** User and organization profile projections. */
   userProfile: 300,
-  /** RBAC/ABAC permission evaluation results; short TTL bounds revocation lag. */
+  /** RBAC/ABAC permission evaluation results; bounded by explicit invalidation. */
   permissionCheck: 60,
 } as const;
 
@@ -49,7 +50,7 @@ export interface CachePort {
 
 /**
  * No-op `CachePort` for tests or deployments with caching disabled.
- * Every `get` misses (`null`), and writes/invalidations are silent no-ops.
+ * Every `get` misses (`null`), and writes/invalidations are no-ops.
  */
 export class NoopCachePort implements CachePort {
   get<T>(): Promise<T | null> {
@@ -99,8 +100,9 @@ export class InMemoryCachePort implements CachePort {
     if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
       throw new RangeError(`ttlSeconds must be a positive finite number, received ${ttlSeconds}`);
     }
+    const serialized = JSON.stringify(value);
     this.store.set(key, {
-      serialized: JSON.stringify(value),
+      serialized: serialized ?? "null",
       expiresAtMs: this.now() + ttlSeconds * 1000,
     });
     return Promise.resolve();
@@ -112,10 +114,9 @@ export class InMemoryCachePort implements CachePort {
   }
 
   invalidatePattern(pattern: string): Promise<number> {
-    const regex = globToRegExp(pattern);
     let removed = 0;
     for (const key of this.store.keys()) {
-      if (regex.test(key)) {
+      if (globMatches(pattern, key)) {
         this.store.delete(key);
         removed += 1;
       }
@@ -124,8 +125,35 @@ export class InMemoryCachePort implements CachePort {
   }
 }
 
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-  // eslint-disable-next-line security/detect-non-literal-regexp
-  return new RegExp(`^${escaped}$`);
+/** Matches `*` wildcards without constructing a dynamic regular expression. */
+function globMatches(pattern: string, value: string): boolean {
+  let patternIndex = 0;
+  let valueIndex = 0;
+  let starIndex = -1;
+  let starValueIndex = 0;
+
+  while (valueIndex < value.length) {
+    const patternChar = pattern.charAt(patternIndex);
+    const valueChar = value.charAt(valueIndex);
+
+    if (patternChar !== "" && patternChar !== "*" && patternChar === valueChar) {
+      patternIndex += 1;
+      valueIndex += 1;
+    } else if (patternChar === "*") {
+      starIndex = patternIndex;
+      starValueIndex = valueIndex;
+      patternIndex += 1;
+    } else if (starIndex !== -1) {
+      patternIndex = starIndex + 1;
+      starValueIndex += 1;
+      valueIndex = starValueIndex;
+    } else {
+      return false;
+    }
+  }
+
+  while (pattern.charAt(patternIndex) === "*") {
+    patternIndex += 1;
+  }
+  return patternIndex === pattern.length;
 }
