@@ -148,7 +148,12 @@ jobs:
           PGPASSWORD=verixa psql -h localhost -U verixa -d postgres -c "CREATE DATABASE verixa_shadow;"
           pnpm --filter @verixa/database run db:drift
 
+      # Type-aware linting of the whole workspace in one process outgrew
+      # Node's default heap on the runner (it aborted with "heap out of
+      # memory"); 6 GiB leaves headroom on the 16 GiB runner.
       - name: Lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm lint
 
       - name: Check formatting

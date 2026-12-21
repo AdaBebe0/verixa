@@ -130,3 +130,23 @@ errors, with exponential backoff that honors `Retry-After`. A bare POST is
 never auto-retried — blind retries of non-idempotent operations can duplicate
 side effects. Configure via `retry: { maxRetries, baseDelayMs, maxDelayMs }`
 or disable with `retry: false`.
+
+## Generated API types
+
+Request/response types under `packages/sdk/src/generated/` are generated from
+the OpenAPI contract (`apps/api/openapi/openapi.yaml`, also served live at
+`/docs/openapi.json`) rather than maintained by hand, because hand-written
+copies drift silently: the API changes, the SDK still compiles, and callers
+find out at runtime. Generating from the contract turns that into a compile
+error or a visible diff.
+
+```bash
+pnpm --filter @verixa/sdk generate:types        # regenerate after a contract change
+pnpm --filter @verixa/sdk check:types-drift     # what CI runs; fails on stale output
+```
+
+The generator (`packages/sdk/scripts/generate-types.ts`) also accepts a live
+document: pass `--input http://localhost:3000/docs/openapi.json`. Output
+ordering is sorted and stable, so regenerating an unchanged contract produces
+no diff. The generated types are re-exported from `@verixa/sdk`; hand-written
+resource clients should use them instead of redeclaring response shapes.
