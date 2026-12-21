@@ -46,6 +46,7 @@ export {
   type PostmanCollection,
   type PostmanEnvironment,
 } from "./src/postman.js";
+export type * from "./src/generated/api-types.js";
 export {
   AuthError,
   ConflictError,
