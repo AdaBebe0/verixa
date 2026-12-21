@@ -88,9 +88,19 @@ export function runLockfileGate(repositoryDirectory: string): ToolResult {
   return run(process.execPath, [LOCKFILE_GATE, "--repo", repositoryDirectory], REPO_ROOT);
 }
 
-/** `node infra/ci/check-malware-indicators.mjs --repo <dir>` — the CI step's command. */
-export function runMalwareIndicatorGate(repositoryDirectory: string): ToolResult {
-  return run(process.execPath, [MALWARE_INDICATOR_GATE, "--repo", repositoryDirectory], REPO_ROOT);
+/**
+ * `node infra/ci/check-malware-indicators.mjs --repo <dir> [...args]` — the CI
+ * step's command. Extra arguments select a mode, such as `--commits A..B`.
+ */
+export function runMalwareIndicatorGate(
+  repositoryDirectory: string,
+  args: readonly string[] = [],
+): ToolResult {
+  return run(
+    process.execPath,
+    [MALWARE_INDICATOR_GATE, "--repo", repositoryDirectory, ...args],
+    REPO_ROOT,
+  );
 }
 
 /** `pnpm run check:lockfile` at the repository root — the script developers and docs point at. */
