@@ -27,113 +27,105 @@ jobs:
     name: Notify on Pipeline Failure
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'
+    # Every value from the triggering run (workflow name, branch, actor and
+    # so on) reaches the scripts below as an environment variable, never as
+    # `${{ }}` pasted into the script text. Branch names and commit messages
+    # are chosen by whoever pushed them, and expression text is substituted
+    # before the shell parses the script, so a crafted value would otherwise
+    # run as code in a job holding the notification webhook secrets
+    # (CodeQL actions/code-injection). The JSON payloads are built with jq,
+    # which escapes every value.
+    env:
+      WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      HTML_URL: ${{ github.event.workflow_run.html_url }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      ACTOR: ${{ github.event.workflow_run.actor.login }}
     steps:
-      - name: Extract Failure Context
-        id: context
+      - name: Record failure in job summary
         run: |
           set -eu
-          WORKFLOW_NAME="${{ github.event.workflow_run.name }}"
-          RUN_ID="${{ github.event.workflow_run.id }}"
-          RUN_NUMBER="${{ github.event.workflow_run.run_number }}"
-          HTML_URL="${{ github.event.workflow_run.html_url }}"
-          HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
-          HEAD_BRANCH="${{ github.event.workflow_run.head_branch }}"
-          ACTOR="${{ github.event.workflow_run.actor.login }}"
-          COMMIT_MSG="${{ github.event.workflow_run.head_commit.message }}"
+          {
+            echo "## Pipeline Failure Alert"
+            echo
+            echo "A failure was detected on \`main\`:"
+            echo "- **Workflow:** ${WORKFLOW_NAME} (Run #${RUN_NUMBER})"
+            echo "- **Branch:** ${HEAD_BRANCH}"
+            echo "- **Commit:** \`${HEAD_SHA}\`"
+            echo "- **Triggered By:** @${ACTOR}"
+            echo "- **Logs:** [View Run Logs](${HTML_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "workflow=$WORKFLOW_NAME" >> "$GITHUB_OUTPUT"
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "run_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "html_url=$HTML_URL" >> "$GITHUB_OUTPUT"
-          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
-          echo "head_branch=$HEAD_BRANCH" >> "$GITHUB_OUTPUT"
-          echo "actor=$ACTOR" >> "$GITHUB_OUTPUT"
-
-          # Record in job summary
-          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
-          ## Pipeline Failure Alert
-
-          A failure was detected on \`main\`:
-          - **Workflow:** $WORKFLOW_NAME (Run #$RUN_NUMBER)
-          - **Branch:** $HEAD_BRANCH
-          - **Commit:** \`$HEAD_SHA\`
-          - **Triggered By:** @$ACTOR
-          - **Logs:** [View Run Logs]($HTML_URL)
-          EOF
-
+      # A step's own `env` is not visible to its `if:`, so the old
+      # `if: env.SLACK_WEBHOOK_URL != ''` guards never ran the step. Each step
+      # now exits quietly when its secret is not configured.
       - name: Send Slack Notification
-        if: env.SLACK_WEBHOOK_URL != ''
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
-          curl -s -X POST -H 'Content-type: application/json' \
-            --data "{
-              \"text\": \"CI/CD Failure Alert: ${{ steps.context.outputs.workflow }} failed on ${{ steps.context.outputs.head_branch }}\",
-              \"blocks\": [
-                {
-                  \"type\": \"header\",
-                  \"text\": { \"type\": \"plain_text\", \"text\": \"Pipeline Failure Alert: ${{ steps.context.outputs.workflow }}\" }
-                },
-                {
-                  \"type\": \"section\",
-                  \"fields\": [
-                    { \"type\": \"mrkdwn\", \"text\": \"*Branch:*\n${{ steps.context.outputs.head_branch }}\" },
-                    { \"type\": \"mrkdwn\", \"text\": \"*Commit:*\n\`${{ steps.context.outputs.head_sha }}\`\" },
-                    { \"type\": \"mrkdwn\", \"text\": \"*Author:*\n${{ steps.context.outputs.actor }}\" },
-                    { \"type\": \"mrkdwn\", \"text\": \"*Run ID:*\n#${{ steps.context.outputs.run_number }}\" }
-                  ]
-                },
-                {
-                  \"type\": \"actions\",
-                  \"elements\": [
-                    {
-                      \"type\": \"button\",
-                      \"text\": { \"type\": \"plain_text\", \"text\": \"View Run Logs\" },
-                      \"url\": \"${{ steps.context.outputs.html_url }}\",
-                      \"style\": \"danger\"
-                    }
-                  ]
-                }
-              ]
-            }" "$SLACK_WEBHOOK_URL"
+          set -eu
+          [ -n "$SLACK_WEBHOOK_URL" ] || { echo "SLACK_WEBHOOK_URL not set; skipping."; exit 0; }
+          jq -n '{
+            text: "CI/CD Failure Alert: \(env.WORKFLOW_NAME) failed on \(env.HEAD_BRANCH)",
+            blocks: [
+              { type: "header",
+                text: { type: "plain_text", text: "Pipeline Failure Alert: \(env.WORKFLOW_NAME)" } },
+              { type: "section",
+                fields: [
+                  { type: "mrkdwn", text: "*Branch:*\n\(env.HEAD_BRANCH)" },
+                  { type: "mrkdwn", text: "*Commit:*\n`\(env.HEAD_SHA)`" },
+                  { type: "mrkdwn", text: "*Author:*\n\(env.ACTOR)" },
+                  { type: "mrkdwn", text: "*Run ID:*\n#\(env.RUN_NUMBER)" }
+                ] },
+              { type: "actions",
+                elements: [
+                  { type: "button",
+                    text: { type: "plain_text", text: "View Run Logs" },
+                    url: env.HTML_URL,
+                    style: "danger" }
+                ] }
+            ]
+          }' | curl -sS -X POST -H 'Content-type: application/json' --data-binary @- "$SLACK_WEBHOOK_URL"
 
       - name: Send Discord Notification
-        if: env.DISCORD_WEBHOOK_URL != ''
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          curl -s -X POST -H 'Content-type: application/json' \
-            --data "{
-              \"embeds\": [{
-                \"title\": \"Pipeline Failure: ${{ steps.context.outputs.workflow }}\",
-                \"color\": 15158332,
-                \"description\": \"A build or test failure occurred on \`main\`.\",
-                \"fields\": [
-                  { \"name\": \"Branch\", \"value\": \"${{ steps.context.outputs.head_branch }}\", \"inline\": true },
-                  { \"name\": \"Commit\", \"value\": \"\`${{ steps.context.outputs.head_sha }}\`\", \"inline\": true },
-                  { \"name\": \"Author\", \"value\": \"${{ steps.context.outputs.actor }}\", \"inline\": true },
-                  { \"name\": \"Run\", \"value\": \"#${{ steps.context.outputs.run_number }}\", \"inline\": true },
-                  { \"name\": \"Logs\", \"value\": \"[Direct Link](${{ steps.context.outputs.html_url }})\", \"inline\": false }
-                ]
-              }]
-            }" "$DISCORD_WEBHOOK_URL"
+          set -eu
+          [ -n "$DISCORD_WEBHOOK_URL" ] || { echo "DISCORD_WEBHOOK_URL not set; skipping."; exit 0; }
+          jq -n '{
+            embeds: [{
+              title: "Pipeline Failure: \(env.WORKFLOW_NAME)",
+              color: 15158332,
+              description: "A build or test failure occurred on `main`.",
+              fields: [
+                { name: "Branch", value: env.HEAD_BRANCH, inline: true },
+                { name: "Commit", value: "`\(env.HEAD_SHA)`", inline: true },
+                { name: "Author", value: env.ACTOR, inline: true },
+                { name: "Run", value: "#\(env.RUN_NUMBER)", inline: true },
+                { name: "Logs", value: "[Direct Link](\(env.HTML_URL))", inline: false }
+              ]
+            }]
+          }' | curl -sS -X POST -H 'Content-type: application/json' --data-binary @- "$DISCORD_WEBHOOK_URL"
 
       - name: Send Generic Alert Webhook
-        if: env.ALERT_WEBHOOK_URL != ''
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
-          curl -s -X POST -H 'Content-type: application/json' \
-            --data "{
-              \"event\": \"pipeline_failure\",
-              \"workflow\": \"${{ steps.context.outputs.workflow }}\",
-              \"branch\": \"${{ steps.context.outputs.head_branch }}\",
-              \"commit\": \"${{ steps.context.outputs.head_sha }}\",
-              \"actor\": \"${{ steps.context.outputs.actor }}\",
-              \"run_id\": \"${{ steps.context.outputs.run_id }}\",
-              \"html_url\": \"${{ steps.context.outputs.html_url }}\",
-              \"timestamp\": \"$(date -u +'%Y-%m-%dT%H:%M:%SZ')\"
-            }" "$ALERT_WEBHOOK_URL"
+          set -eu
+          [ -n "$ALERT_WEBHOOK_URL" ] || { echo "ALERT_WEBHOOK_URL not set; skipping."; exit 0; }
+          TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" jq -n '{
+            event: "pipeline_failure",
+            workflow: env.WORKFLOW_NAME,
+            branch: env.HEAD_BRANCH,
+            commit: env.HEAD_SHA,
+            actor: env.ACTOR,
+            run_id: env.RUN_ID,
+            html_url: env.HTML_URL,
+            timestamp: env.TIMESTAMP
+          }' | curl -sS -X POST -H 'Content-type: application/json' --data-binary @- "$ALERT_WEBHOOK_URL"
 
   generate-dashboard:
     name: Generate CI Health Dashboard
@@ -157,7 +149,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # Query GitHub API for the last 100 workflow runs across the repository
-          gh api "repos/${{ github.repository }}/actions/runs?per_page=100&branch=main" --jq '.workflow_runs' > runs.json 2>/dev/null || echo "[]" > runs.json
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100&branch=main" --jq '.workflow_runs' > runs.json 2>/dev/null || echo "[]" > runs.json
 
       - name: Generate Pipeline Health Report
         env:
