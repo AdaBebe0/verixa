@@ -143,6 +143,53 @@ describe("check-pr-changes", () => {
     );
   });
 
+  it.each([
+    { file: ".github/workflows/ci.yml", label: "a workflow" },
+    { file: ".github/actions/setup/action.yml", label: "a composite action" },
+  ])("flags any change to $label", ({ file }) => {
+    const { fixture, baseCommit } = changed((f) => writeFixtureFile(f, file, "name: changed\n"), {
+      ...BASE_FILES,
+      [file]: "name: original\n",
+    });
+
+    const result = scan(fixture, baseCommit);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`${file}: changes a GitHub Actions workflow or action`);
+  });
+
+  it("flags deleting a workflow, which can remove a check", () => {
+    const { fixture, baseCommit } = changed(
+      (f) => git(f, ["rm", "--quiet", ".github/workflows/ci.yml"]),
+      { ...BASE_FILES, ".github/workflows/ci.yml": "name: ci\n" },
+    );
+
+    const result = scan(fixture, baseCommit);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(
+      ".github/workflows/ci.yml: deletes a GitHub Actions workflow or action",
+    );
+  });
+
+  it("lets the security-reviewed label clear a workflow change", () => {
+    const { fixture, baseCommit } = changed(
+      (f) => writeFixtureFile(f, ".github/workflows/ci.yml", "name: changed\n"),
+      { ...BASE_FILES, ".github/workflows/ci.yml": "name: ci\n" },
+    );
+
+    expect(scan(fixture, baseCommit, { SECURITY_REVIEWED: "1" }).exitCode).toBe(0);
+  });
+
+  it("does not treat other .github files as workflows", () => {
+    const { fixture, baseCommit } = changed(
+      (f) => writeFixtureFile(f, ".github/PULL_REQUEST_TEMPLATE.md", "## Changed\n"),
+      { ...BASE_FILES, ".github/PULL_REQUEST_TEMPLATE.md": "## Original\n" },
+    );
+
+    expect(scan(fixture, baseCommit).exitCode).toBe(0);
+  });
+
   it("does not flag deleting an executable", () => {
     const { fixture, baseCommit } = changed((f) => git(f, ["rm", "--quiet", "tool.exe"]), {
       ...BASE_FILES,

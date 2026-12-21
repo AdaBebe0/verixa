@@ -60,6 +60,15 @@ const SCANNER_PATHS = new Set([
   ".github/workflows/pr-malware-sweep.yml",
 ]);
 
+/**
+ * Workflows and composite actions run with the repository's token and secrets,
+ * so a change to one can leak a secret, widen permissions or skip a check
+ * while every other check stays green. Any change under these directories,
+ * including a deletion, needs a maintainer to read it and add the
+ * `security-reviewed` label, whoever opened the pull request.
+ */
+const WORKFLOW_PATH = /^\.github\/(workflows|actions)\//;
+
 // Lines in these are data, not code, and legitimately hold long hashes.
 const LINE_CHECK_EXEMPT = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$|\.(md|svg|snap)$/;
 
@@ -160,10 +169,14 @@ function addedLines(repoRoot, base, head, file) {
 export function scanChanges(repoRoot, base, head = "HEAD") {
   const findings = [];
   for (const { status, file } of changedFiles(repoRoot, base, head)) {
-    if (status === "D") continue;
     if (SCANNER_PATHS.has(file)) {
       findings.push(`${file}: changes the malware scanners themselves`);
+    } else if (WORKFLOW_PATH.test(file)) {
+      findings.push(
+        `${file}: ${status === "D" ? "deletes" : "changes"} a GitHub Actions workflow or action`,
+      );
     }
+    if (status === "D") continue;
     const extension = path.posix.extname(file).toLowerCase();
     if (status === "A" && EXECUTABLE_EXTENSIONS.has(extension)) {
       findings.push(`${file}: adds an executable or script file (${extension})`);
