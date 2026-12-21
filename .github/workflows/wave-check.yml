@@ -19,6 +19,11 @@ name: Wave issue link
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  # Required checks must also report on the merge queue's own builds, or the
+  # queue waits for them forever. The link was already checked on the pull
+  # request, so the job is skipped there, and a skipped job satisfies a
+  # required check (the same pattern as the Malware scan).
+  merge_group:
 
 permissions:
   contents: read
@@ -26,12 +31,13 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: wave-issue-link-${{ github.event.pull_request.number }}
+  group: wave-issue-link-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   wave-issue-link:
     name: Wave issue link
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

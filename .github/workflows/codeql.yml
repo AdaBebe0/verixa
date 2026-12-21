@@ -19,6 +19,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Required checks must also report on the merge queue's own builds, or the
+  # queue waits for them forever. The pull request was already analysed, and
+  # main is analysed again on push, so its steps are skipped in the queue and
+  # the job passes quickly.
+  merge_group:
   schedule:
     # Weekly, so new queries shipped by GitHub are applied to code that has
     # not changed since the last pull request.
@@ -41,10 +46,15 @@ jobs:
       fail-fast: false
       matrix:
         language: [javascript-typescript, actions]
+    # Each step is skipped in the merge queue, not the whole job: a matrix job
+    # skipped by a job-level `if` reports under its unexpanded name, so a
+    # required "Analyze (javascript-typescript)" check would never appear.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'merge_group'
 
       - name: Initialize CodeQL
+        if: github.event_name != 'merge_group'
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
@@ -63,6 +73,7 @@ jobs:
               - "**/coverage"
 
       - name: Analyze
+        if: github.event_name != 'merge_group'
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
