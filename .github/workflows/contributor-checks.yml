@@ -95,7 +95,7 @@ jobs:
       - name: New repository adapters must run the contract suite
         run: |
           set -eu
-          adapters="$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
+          adapters="$(git diff --name-only origin/${GITHUB_BASE_REF}...HEAD \
             | grep -E 'infrastructure/persistence/.*repository\.ts$' \
             | grep -v '\.spec\.ts$' || true)"
 
@@ -131,7 +131,7 @@ jobs:
       - name: Scan the diff for credentials
         run: |
           set -eu
-          diff="$(git diff origin/${{ github.base_ref }}...HEAD -- . \
+          diff="$(git diff origin/${GITHUB_BASE_REF}...HEAD -- . \
             ':(exclude).github/workflows/*' || true)"
 
           # Deliberately narrow. A scanner that fires on every base64 string
@@ -168,7 +168,7 @@ jobs:
         id: assess
         run: |
           set -eu
-          base="origin/${{ github.base_ref }}"
+          base="origin/${GITHUB_BASE_REF}"
           files="$(git diff --name-only "$base"...HEAD | wc -l | tr -d ' ')"
           # Lockfiles and generated output dominate the count without costing
           # review effort, so they are excluded from the signal.
@@ -206,11 +206,18 @@ jobs:
         # turn the check red.
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        # Step outputs reach the script as environment variables, never as
+        # `${{ }}` pasted into its source, so nothing a pull request controls
+        # can become code (CodeQL actions/code-injection).
+        env:
+          ADDED: ${{ steps.assess.outputs.added }}
+          PACKAGES: ${{ steps.assess.outputs.packages }}
+          WORDS: ${{ steps.description.outputs.words }}
         with:
           script: |
-            const added = Number('${{ steps.assess.outputs.added }}');
-            const packages = Number('${{ steps.assess.outputs.packages }}');
-            const words = Number('${{ steps.description.outputs.words }}');
+            const added = Number(process.env.ADDED);
+            const packages = Number(process.env.PACKAGES);
+            const words = Number(process.env.WORDS);
 
             const notes = [];
             if (added > 600) {
@@ -298,7 +305,7 @@ jobs:
       - name: Compare source and test changes
         run: |
           set -eu
-          base="origin/${{ github.base_ref }}"
+          base="origin/${GITHUB_BASE_REF}"
 
           src="$(git diff --name-only "$base"...HEAD \
             | grep -E '^(packages|apps)/.*\.ts$' \
@@ -344,7 +351,7 @@ jobs:
         id: lock
         run: |
           set -eu
-          if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -q 'pnpm-lock.yaml'; then
+          if git diff --name-only origin/${GITHUB_BASE_REF}...HEAD | grep -q 'pnpm-lock.yaml'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
