@@ -116,11 +116,23 @@ overrides:
   # 1.4.2. Transitive via prisma's @prisma/dev, which pins 1.2.0 exactly.
   # Constrained to the 1.x line.
   valibot: "^1.4.2"
-  # minimatch 11.0.6-11.0.9: proto keys bypass the shared matcher cache's
-  # key weighting (GHSA-3924-r96c-gp9w, low), fixed in 11.0.10. Only the 11.x
-  # line is overridden; the 9.x and 10.x copies (Stryker, archiver) keep their
-  # own majors.
-  "minimatch@>=11.0.6 <11.0.10": "^11.0.10"
+  # minimatch 7.0.0-11.0.7: globparts amplification DoS (GHSA-g3hv-75wg-m249,
+  # medium, fixed in 11.0.1) and escape() output that matches more or less
+  # than its input (GHSA-c859-jr93-m5j4, medium, fixed in 11.0.8); 11.0.6-11.0.9
+  # also let proto keys bypass the matcher cache's key weighting
+  # (GHSA-3924-r96c-gp9w, low, fixed in 11.0.10). Neither medium advisory has
+  # a fix on the 9.x or 10.x lines, so the copies under Stryker (10.x) and
+  # glob 10 (9.x) move to 11.x. Both only import the named `minimatch` and
+  # `Minimatch` exports, which 11.x keeps. The 5.x copy is outside every
+  # advisory's range and is left alone. Mutation testing and test tooling only.
+  "minimatch@>=7.0.0 <11.0.10": "^11.0.10"
+  # glob 9.0.0-14.0.5: AbortSignal cancellation bypass (GHSA-3g3m-2fjr-6pw4,
+  # medium) and absolute `ignore` patterns bypassed when root/cwd contains
+  # braces (GHSA-c6wh-w8c3-cv3g, medium, fixed only in 14.0.6). The one
+  # affected copy is glob 10 under archiver-utils (testcontainers -> archiver),
+  # which calls only `glob.sync`; glob 14 still exports it for CommonJS.
+  # Integration-test tooling only.
+  "glob@>=9.0.0 <14.0.6": "^14.0.6"
   # vite <=6.4.2: server.fs.deny bypass via a Windows alternate-data-stream
   # path. Transitive via vitest's own vite dependency; vitest 3.2.6+ accepts
   # vite ^5 || ^6, and pnpm was resolving the ^5 branch, which this advisory
@@ -128,7 +140,10 @@ overrides:
   # override resolved this to 8.x, same reasoning as nanoid above.
   # Raised to ^6.4.4 for GHSA-587h-7wmj-h5pm (launch-editor existence check
   # bypass on Windows, fixed in 6.4.4); dev server only.
-  vite: "^6.4.4"
+  # Raised to ^6.4.6 for GHSA-p4f5-76q4-ffq7 (critical: a network-exposed
+  # dev server permits remote code execution, fixed in 6.4.6). Verixa never
+  # serves Vite in production; vitest and the vitepress docs use it locally.
+  vite: "^6.4.6"
   # undici 8.11.2: DoS via unhandled error on excessive content-encodings
   # (GHSA-xjj6-f33q-929c), fixed in 8.12.2. Transitive via
   # @testcontainers/postgresql -> testcontainers, so test tooling only and an
