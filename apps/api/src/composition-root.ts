@@ -18,7 +18,11 @@ import {
   PrismaAuthorizationRepository,
   type AuthorizationRepository,
 } from "@verixa/authorization";
-import type { ErasureWorkflowUseCases } from "@verixa/compliance";
+import {
+  classificationRegistry,
+  type ClassificationLookup,
+  type ErasureWorkflowUseCases,
+} from "@verixa/compliance";
 import { loadConfig, type Config } from "@verixa/config";
 import {
   Argon2PasswordHasher,
@@ -446,6 +450,11 @@ export interface GovernanceUseCases {
   readonly permissions: PermissionCheck;
 }
 
+/** Compliance metadata loaded during composition so an incomplete registry prevents startup. */
+export interface ComplianceComponents {
+  readonly classificationRegistry: ClassificationLookup;
+}
+
 export interface Container {
   readonly prisma: PrismaClient;
   /** Shared Redis client when the deployment uses one; absent in test containers. */
@@ -457,6 +466,7 @@ export interface Container {
   readonly authorization: AuthorizationRepository;
   /** Supplied when the governance persistence/use-case layer is enabled. */
   readonly governancePolicies?: PolicyRouteDependencies;
+  readonly compliance: ComplianceComponents;
   readonly notifications: {
     readonly worker: NotificationWorker | undefined;
     readonly getPreferences: GetNotificationPreferences;
@@ -826,6 +836,7 @@ export function buildContainer(
           : undefined),
     },
     authorization,
+    compliance: { classificationRegistry },
     governance: buildGovernance(
       authorization,
       redis === undefined ? undefined : new RedisComplianceCaseRepository(redis),
