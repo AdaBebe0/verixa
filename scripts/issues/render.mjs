@@ -28,7 +28,7 @@ function layerOf(filesAffected = "") {
   if (/routes|apps\/api/.test(filesAffected)) return "http";
   if (/\.github|Dockerfile|docker-compose|scripts\//.test(filesAffected)) return "ops";
   if (/docs\//.test(filesAffected)) return "docs";
-  if (/^tests\/|integration/.test(filesAffected)) return "tests";
+  if (/^tests\//m.test(filesAffected) || /integration/.test(filesAffected)) return "tests";
   return "general";
 }
 

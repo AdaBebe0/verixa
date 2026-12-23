@@ -304,3 +304,13 @@ describe("pr-title", () => {
     expect(result.findings[0]?.message).toContain("subject may not be empty");
   });
 });
+
+describe("renderSummary", () => {
+  it("escapes backslashes and pipes in a gate's detail so the table row stays intact", async () => {
+    const { renderSummary } = await import("../../infra/ci/quality-gate.mjs");
+    const summary = renderSummary({
+      rows: [{ name: "gate", mode: "enforce", status: "pass", summary: "a\\ | b", findings: [] }],
+    });
+    expect(summary).toContain("| `gate` | enforce | pass | a\\\\ \\| b |");
+  });
+});

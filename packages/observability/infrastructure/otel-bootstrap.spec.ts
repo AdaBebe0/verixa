@@ -171,4 +171,23 @@ describe("bootstrapOtel", () => {
       Authorization: "Bearer test-token",
     });
   });
+
+  it("removes any run of trailing slashes from the endpoint before adding /v1/traces", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+    const exporter = new OtlpSpanExporter({
+      endpoint: `https://collector.example.com:4318${"/".repeat(50_000)}`,
+      protocol: "http/json",
+      headers: {},
+      resource: {
+        "service.name": "verixa-api",
+        "service.version": "0.1.0",
+        "deployment.environment": "production",
+      },
+      fetchImpl: fetchMock,
+    });
+
+    await exporter.export([makeSpan()]);
+
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://collector.example.com:4318/v1/traces");
+  });
 });

@@ -91,7 +91,7 @@ export function parseDotenv(content: string): Record<string, string> {
       }
     } else {
       // Unquoted: strip trailing comments if separated by space
-      const commentIdx = rawVal.search(/\s+#/);
+      const commentIdx = rawVal.search(/\s#/);
       if (commentIdx !== -1) {
         rawVal = rawVal.slice(0, commentIdx).trimEnd();
       }

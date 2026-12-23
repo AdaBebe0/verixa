@@ -176,5 +176,24 @@ describe("CI Dashboard Generator", () => {
       expect(md).toContain("fix: resolve edge case");
       expect(md).toContain("Alice");
     });
+
+    it("escapes backslashes and pipes in commit messages so table cells stay intact", () => {
+      const run = createRun({
+        id: 202,
+        name: "CI",
+        conclusion: "failure",
+        head_commit: {
+          id: "abcdef123",
+          message: "fix C:\\temp\\ | pipes",
+          author: { name: "Bob", email: "bob@example.com" },
+        },
+      });
+
+      const md = renderDashboardMarkdown(
+        aggregatePipelineMetrics([run], { now: baseDate, windowDays: 30 }),
+      );
+
+      expect(md).toContain("fix C:\\\\temp\\\\ \\| pipes");
+    });
   });
 });

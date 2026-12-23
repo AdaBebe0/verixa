@@ -21,6 +21,13 @@ describe("RateLimitPolicy (Issue 315 / 284)", () => {
       expect(normalizeRouteName("")).toBe("default");
       expect(normalizeRouteName("/items/list")).toBe("items/list");
     });
+
+    it("strips any run of leading and trailing slashes without slowing down", () => {
+      expect(normalizeRouteName("///items/list///?page=2")).toBe("items/list");
+      expect(normalizeRouteName("////")).toBe("default");
+      const longRun = `a${"/".repeat(50_000)}b`;
+      expect(normalizeRouteName(longRun)).toBe(longRun);
+    });
   });
 
   describe("resolveRoutePolicy", () => {

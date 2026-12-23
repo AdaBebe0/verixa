@@ -51,6 +51,10 @@ describe("findClosingIssues", () => {
     expect(findClosingIssues("Related to #42, see #43", REPO)).toEqual([]);
   });
 
+  it("ignores a closing keyword in an HTML comment spliced together from two comments", () => {
+    expect(findClosingIssues("<!<!-- x -->-- Closes #9 -->", REPO)).toEqual([]);
+  });
+
   it("ignores the template's hint inside an HTML comment", () => {
     expect(findClosingIssues("<!-- e.g. Closes #123 -->\nNo issue here", REPO)).toEqual([]);
   });
