@@ -163,4 +163,7 @@ overrides:
   # (GHSA-3f6p-5ww8-9rcr, high), fixed in 3.22.0. Pinned exactly by the
   # prisma 7 CLI for MySQL support; this repo only talks to Postgres, so the
   # code never runs, but the audit gate rightly counts it. Constrained to 3.x.
-  mysql2: "^3.22.0"
+  # Raised to ^3.25.0 for GHSA-f763-mv98-7rv9 (high): SQL injection under the
+  # server's NO_BACKSLASH_ESCAPES SQL mode, fixed in 3.25.0. Dependabot cannot
+  # raise it itself because the prisma CLI pins mysql2 exactly.
+  mysql2: "^3.25.0"
