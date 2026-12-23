@@ -96,7 +96,10 @@ overrides:
   # @stellar/stellar-sdk, used by packages/audit, packages/stellar-anchor
   # and apps/api. Constrained to the 1.x line for the same reason as nanoid
   # above.
-  axios: "^1.20.0"
+  # Raised to ^1.21.0 for GHSA-6746-99mh-37fc (high): a prototype-polluted
+  # unsubscribe causes an uncaught exception in fetch signal cleanup, which
+  # can crash the process. Fixed in 1.21.0.
+  axios: "^1.21.0"
   # deepmerge-ts <8.0.0: stack exhaustion merging recursive object graphs.
   # Transitive via prisma's own @prisma/config dependency (build-time CLI
   # tooling, not shipped to production), so an override is the only lever.
