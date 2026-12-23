@@ -27,6 +27,9 @@ const overrideLogLevelBodyZod = z
 
 type OverrideLogLevelBody = z.infer<typeof overrideLogLevelBodyZod>;
 
+/** Tighter than the global default: only a handful of operators ever call these. */
+const rateLimit = { max: 20, timeWindowMs: 60_000 };
+
 function toResponse(status: LogLevelStatus) {
   return {
     baseLevel: status.baseLevel,
@@ -60,9 +63,9 @@ export function registerLogLevelRoutes<TLogger extends FastifyBaseLogger>(
     reply: FastifyReply,
   ): Promise<string | undefined> {
     const auth = request.headers.authorization;
-    const token = auth?.startsWith("Bearer ") === true ? auth.slice(7) : "";
-    const verified =
-      token === "" ? undefined : await container.sessions?.accessTokens.verify(token);
+    const verified = await container.sessions?.accessTokens.verify(
+      auth?.startsWith("Bearer ") === true ? auth.slice(7) : "",
+    );
     if (verified === undefined || Result.isErr(verified)) {
       sendApiError(reply, "AUTHENTICATION_FAILED", "Authentication required.");
       return undefined;
@@ -80,7 +83,7 @@ export function registerLogLevelRoutes<TLogger extends FastifyBaseLogger>(
     return userId;
   }
 
-  app.get("/log-level", async (request, reply) => {
+  app.get("/log-level", { config: { rateLimit } }, async (request, reply) => {
     try {
       if ((await authorizedOperator(request, reply)) === undefined) return;
       if (container.logLevel === undefined) return;
@@ -92,7 +95,7 @@ export function registerLogLevelRoutes<TLogger extends FastifyBaseLogger>(
 
   app.put<{ Body: OverrideLogLevelBody }>(
     "/log-level",
-    { schema: { body: bodySchema } },
+    { schema: { body: bodySchema }, config: { rateLimit } },
     async (request, reply) => {
       try {
         const actorId = await authorizedOperator(request, reply);
@@ -113,7 +116,7 @@ export function registerLogLevelRoutes<TLogger extends FastifyBaseLogger>(
     },
   );
 
-  app.delete("/log-level", async (request, reply) => {
+  app.delete("/log-level", { config: { rateLimit } }, async (request, reply) => {
     try {
       const actorId = await authorizedOperator(request, reply);
       if (actorId === undefined || container.logLevel === undefined) return;

@@ -576,3 +576,17 @@ describe("LOG_LEVEL defaults", () => {
     expect(config.LOG_LEVEL).toBe("warn");
   });
 });
+
+describe("LOG_LEVEL_OPERATOR_ORGANIZATION_ID", () => {
+  const env = { SESSION_ACCESS_TOKEN_SECRET: "x".repeat(32) };
+
+  it.each([
+    [undefined, undefined],
+    ["  ", undefined],
+    ["org_operator", "org_operator"],
+  ])("reads %o as %o", (value, expected) => {
+    const config = loadConfig({ ...env, LOG_LEVEL_OPERATOR_ORGANIZATION_ID: value });
+
+    expect(config.LOG_LEVEL_OPERATOR_ORGANIZATION_ID).toBe(expected);
+  });
+});
