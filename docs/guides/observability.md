@@ -334,3 +334,46 @@ Cross-cutting infrastructure must be instantiated once at the composition root a
 | **`/metrics`**    | Served only when `METRICS_ENABLED=true`        | Not served                                |
 
 For a step-by-step tutorial on adding observability to a new service following Verixa conventions, see [Tutorial: Adding Observability to a Service](./tutorials/adding-observability-to-a-service.md).
+
+---
+
+## 9. Log Level Operations
+
+`LogLevelPolicy` (`packages/observability/application/log-level-policy.ts`) decides the API logger's level.
+
+| `NODE_ENV`    | Level when `LOG_LEVEL` is unset |
+| :------------ | :------------------------------ |
+| `development` | `debug`                         |
+| `production`  | `info`                          |
+
+An explicit `LOG_LEVEL` always wins. Under `NODE_ENV=test` the API logger is `silent`.
+
+### Raising verbosity during an incident
+
+Set `LOG_LEVEL_OPERATOR_ORGANIZATION_ID`, then give the on-call role in that organization the `observability:log-level` permission. Callers authenticate with an access token.
+
+```bash
+curl -X PUT http://localhost:3000/admin/log-level \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"level":"debug","durationSeconds":600}'
+```
+
+```json
+{
+  "baseLevel": "info",
+  "effectiveLevel": "debug",
+  "override": { "actorId": "usr_123", "expiresAt": "2026-01-01T12:10:00.000Z" }
+}
+```
+
+`GET /admin/log-level` shows the current state and `DELETE /admin/log-level` reverts early. The default duration is 15 minutes and the maximum is one hour. Setting an override, clearing it and letting it expire are each written to the audit log.
+
+### Why it is temporary and restricted
+
+Debug logging costs storage and widens what can be disclosed through logs, so leaving it on permanently was rejected. An override always expires, and it can only add detail: an endpoint that could silence logs would be a way to hide activity. The level applies to the whole process, so tenant administrators are not allowed to change it. Trusting the `x-user-id` and `x-organization-id` headers was rejected for the same reason.
+
+### Limits
+
+- The override lives in one process. With several replicas, a request changes only the replica that serves it, and a restart drops it. A shared store was rejected for now because it adds a Redis dependency to logging.
+- Loggers that are already bound to an in-flight request, and the separate database logger, keep their level.

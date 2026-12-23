@@ -39,6 +39,13 @@ export const DEFAULT_OTEL_SAMPLING_RATES: Readonly<
   production: 0.1,
 });
 
+/** Log level per `NODE_ENV` when `LOG_LEVEL` is unset. */
+export const DEFAULT_LOG_LEVELS = Object.freeze({
+  development: "debug",
+  test: "info",
+  production: "info",
+} as const);
+
 /**
  * Validates that an OTLP exporter endpoint is a well-formed `http:` or `https:`
  * URL with a non-empty host.
@@ -140,7 +147,17 @@ export const rawEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().max(65535).default(3000),
   HOST: z.string().min(1).default("0.0.0.0"),
-  LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal", "silent"]).default("info"),
+  /** Unset means the per-environment default in {@link DEFAULT_LOG_LEVELS}. */
+  LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal", "silent"]).optional(),
+
+  /**
+   * The organization whose holders of `observability:log-level` may change the log level at
+   * runtime. Unset disables the endpoint: the level is process-wide, so no tenant gets it by default.
+   */
+  LOG_LEVEL_OPERATOR_ORGANIZATION_ID: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().trim().min(1).optional(),
+  ),
 
   /**
    * Total time allowed for graceful shutdown after SIGTERM/SIGINT, in milliseconds.
@@ -462,6 +479,7 @@ export const envSchema = rawEnvSchema
   })
   .transform((config) => ({
     ...config,
+    LOG_LEVEL: config.LOG_LEVEL ?? DEFAULT_LOG_LEVELS[config.NODE_ENV],
     OTEL_TRACES_SAMPLER_RATE: resolveOtelSamplingRate(
       config.NODE_ENV,
       config.OTEL_TRACES_SAMPLER_RATE,

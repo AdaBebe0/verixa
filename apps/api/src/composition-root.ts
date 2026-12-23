@@ -23,7 +23,7 @@ import {
   type ClassificationLookup,
   type ErasureWorkflowUseCases,
 } from "@verixa/compliance";
-import { loadConfig, type Config } from "@verixa/config";
+import { DEFAULT_LOG_LEVELS, loadConfig, type Config } from "@verixa/config";
 import {
   Argon2PasswordHasher,
   AuthenticateWithPassword,
@@ -127,6 +127,7 @@ import {
 } from "@verixa/stellar-anchor";
 import { Redis } from "ioredis";
 
+import { createLogLevelComponents, type LogLevelComponents } from "./composition/log-level.js";
 import {
   createObservabilityComponents,
   type ObservabilityContainer,
@@ -279,6 +280,7 @@ function readinessRuntimeConfig(config?: Config): ReadinessRuntimeConfig {
 function buildPrismaWithReadiness(prismaClient?: PrismaClient): {
   readonly prisma: PrismaClient;
   readonly readinessConfig: ReadinessRuntimeConfig;
+  readonly config?: Config;
 } {
   if (prismaClient !== undefined) {
     return { prisma: prismaClient, readinessConfig: readinessRuntimeConfig() };
@@ -288,6 +290,7 @@ function buildPrismaWithReadiness(prismaClient?: PrismaClient): {
   return {
     prisma: createConfiguredPrismaClient(config),
     readinessConfig: readinessRuntimeConfig(config),
+    config,
   };
 }
 
@@ -484,6 +487,8 @@ export interface Container {
    */
   readonly mfa: MfaUseCases;
   readonly observability?: ObservabilityContainer;
+  /** Runtime log level control. Absent in partial test containers. */
+  readonly logLevel?: LogLevelComponents;
   /** Releases the database connection. Call on shutdown. */
   readonly dispose: () => Promise<void>;
 }
@@ -564,7 +569,7 @@ export function buildContainer(
   prismaClient?: PrismaClient,
   overrides: ContainerOverrides = {},
 ): Container {
-  const { prisma, readinessConfig } = buildPrismaWithReadiness(prismaClient);
+  const { prisma, readinessConfig, config } = buildPrismaWithReadiness(prismaClient);
   const readinessRedis = overrides.redis ?? createReadinessRedisClient(readinessConfig.redisUrl);
   const poolStats =
     overrides.poolStats ?? ((): PostgresPoolStats | undefined => getPostgresPoolStats(prisma));
@@ -753,6 +758,20 @@ export function buildContainer(
     },
   );
 
+  // Injected-client containers (tests) have no validated config, so the environment defaults apply.
+  const logLevel = createLogLevelComponents({
+    target: observability.logger,
+    baseLevel:
+      process.env["NODE_ENV"] === "test"
+        ? "silent"
+        : (config?.LOG_LEVEL ??
+          DEFAULT_LOG_LEVELS[
+            process.env["NODE_ENV"] === "production" ? "production" : "development"
+          ]),
+    audit: recordAuditEvent,
+    operatorOrganizationId: config?.LOG_LEVEL_OPERATOR_ORGANIZATION_ID,
+  });
+
   return {
     prisma,
     redis,
@@ -873,7 +892,9 @@ export function buildContainer(
       verifyWebAuthnAssertion,
     },
     observability,
+    logLevel,
     dispose: async () => {
+      logLevel.policy.dispose();
       // Drained *before* disconnecting, and only because the batched writer
       // may hold entries that are not in the database yet. Skipping this is
       // the one way the queue's bounded delay becomes permanent data loss.

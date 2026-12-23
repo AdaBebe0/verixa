@@ -58,6 +58,22 @@ export {
   type Logger,
 } from "./infrastructure/logger.js";
 export {
+  DEFAULT_OVERRIDE_SECONDS,
+  LogLevelPolicy,
+  MAX_OVERRIDE_SECONDS,
+  type LogLevelOverrideRequest,
+  type LogLevelPolicyOptions,
+  type LogLevelRejection,
+  type LogLevelStatus,
+} from "./application/log-level-policy.js";
+export {
+  LOG_LEVELS,
+  type LogLevel,
+  type LogLevelChange,
+  type LogLevelChangeRecorder,
+  type LogLevelTarget,
+} from "./application/ports/log-level.js";
+export {
   HealthCheckRegistry,
   createPostgresHealthCheck,
   createRedisHealthCheck,

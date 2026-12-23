@@ -43,12 +43,12 @@ symptoms.
 
 ## Schema
 
-| Variable    | Required | Default       | Notes                                     |
-| ----------- | -------- | ------------- | ----------------------------------------- |
-| `NODE_ENV`  | no       | `development` | `development` \| `test` \| `production`   |
-| `PORT`      | no       | `3000`        | coerced from string to number, 1–65535    |
-| `HOST`      | no       | `0.0.0.0`     | interface the server binds to             |
-| `LOG_LEVEL` | no       | `info`        | consumed by the logger added in Issue 008 |
+| Variable    | Required | Default                                  | Notes                                                                 |
+| ----------- | -------- | ---------------------------------------- | --------------------------------------------------------------------- |
+| `NODE_ENV`  | no       | `development`                            | `development` \| `test` \| `production`                               |
+| `PORT`      | no       | `3000`                                   | coerced from string to number, 1–65535                                |
+| `HOST`      | no       | `0.0.0.0`                                | interface the server binds to                                         |
+| `LOG_LEVEL` | no       | `debug` in development, `info` otherwise | see [log level operations](./observability.md#9-log-level-operations) |
 
 See `docs/guides/deployment.md` for the complete environment configuration matrix
 and the per-environment templates (`.env.example` for local development,

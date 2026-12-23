@@ -8,6 +8,7 @@ export {
   booleanFromEnv,
   corsConfigurationError,
   CORS_WILDCARD_ORIGIN,
+  DEFAULT_LOG_LEVELS,
   DEFAULT_OTEL_SAMPLING_RATES,
   envSchema,
   getSchemaKeys,
