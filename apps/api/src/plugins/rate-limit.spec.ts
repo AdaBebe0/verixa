@@ -1,17 +1,17 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import supertest from "supertest";
 import { describe, expect, it } from "vitest";
 
 import { handleApiError } from "../http/error-response.js";
 
-import { registerRateLimit } from "./rate-limit.js";
+import { clientKey, registerRateLimit, routeKey } from "./rate-limit.js";
 
 interface ApiErrorBody {
   error: { code: string; message: string; requestId?: string };
 }
 
 describe("rateLimitPlugin", () => {
-  it("enforces default global rate limit per principal", async () => {
+  it("enforces the default limit per client", async () => {
     const app = Fastify();
     app.setErrorHandler(handleApiError);
     registerRateLimit(app, {
@@ -38,9 +38,9 @@ describe("rateLimitPlugin", () => {
     expect(res3.headers["retry-after"]).toBeDefined();
     expect((res3.body as ApiErrorBody).error.code).toBe("RATE_LIMITED");
 
-    // Different user with same IP is not affected
+    // A client-supplied x-user-id is not an identity: changing it does not reset the limit
     const resDifferentUser = await supertest(app.server).get("/test").set("x-user-id", "user_2");
-    expect(resDifferentUser.status).toBe(200);
+    expect(resDifferentUser.status).toBe(429);
 
     await app.close();
   });
@@ -76,5 +76,76 @@ describe("rateLimitPlugin", () => {
     expect((res2.body as ApiErrorBody).error.code).toBe("RATE_LIMITED");
 
     await app.close();
+  });
+
+  describe("bypass attempts", () => {
+    async function limitedApp(): Promise<FastifyInstance> {
+      const app = Fastify();
+      app.setErrorHandler(handleApiError);
+      registerRateLimit(app, { defaultMax: 1, defaultTimeWindowMs: 60_000 });
+      app.get("/items/:id", () => ({ status: "ok" }));
+      await app.ready();
+      return app;
+    }
+
+    it("does not reset the limit when x-user-id or x-api-key changes", async () => {
+      const app = await limitedApp();
+      expect(
+        (await app.inject({ url: "/items/1", headers: { "x-user-id": "a" } })).statusCode,
+      ).toBe(200);
+      expect(
+        (await app.inject({ url: "/items/1", headers: { "x-user-id": "b" } })).statusCode,
+      ).toBe(429);
+      expect(
+        (await app.inject({ url: "/items/1", headers: { "x-api-key": "k1" } })).statusCode,
+      ).toBe(429);
+      await app.close();
+    });
+
+    it("does not reset the limit when the query string or path parameter changes", async () => {
+      const app = await limitedApp();
+      expect((await app.inject({ url: "/items/1" })).statusCode).toBe(200);
+      expect((await app.inject({ url: "/items/1?x=1" })).statusCode).toBe(429);
+      expect((await app.inject({ url: "/items/2" })).statusCode).toBe(429);
+      await app.close();
+    });
+
+    it("counts each client IP separately", async () => {
+      const app = await limitedApp();
+      expect((await app.inject({ url: "/items/1", remoteAddress: "10.0.0.1" })).statusCode).toBe(
+        200,
+      );
+      expect((await app.inject({ url: "/items/1", remoteAddress: "10.0.0.2" })).statusCode).toBe(
+        200,
+      );
+      expect((await app.inject({ url: "/items/1", remoteAddress: "10.0.0.1" })).statusCode).toBe(
+        429,
+      );
+      await app.close();
+    });
+  });
+
+  describe("routeKey and clientKey", () => {
+    function fakeRequest(partial: Record<string, unknown>): FastifyRequest {
+      return partial as unknown as FastifyRequest;
+    }
+
+    it("uses the method and route pattern, or a shared bucket for unmatched requests", () => {
+      expect(routeKey(fakeRequest({ method: "GET", routeOptions: { url: "/items/:id" } }))).toBe(
+        "GET /items/:id",
+      );
+      expect(routeKey(fakeRequest({ method: "GET", routeOptions: {} }))).toBe("GET (unmatched)");
+    });
+
+    it("prefers a principal set by server-side authentication over the IP", () => {
+      expect(
+        clientKey(
+          fakeRequest({ ip: "10.0.0.1", principal: { userId: "svc_1", permissions: new Set() } }),
+        ),
+      ).toBe("principal:svc_1");
+      expect(clientKey(fakeRequest({ ip: "10.0.0.1", headers: { "x-user-id": "u" } }))).toBe(
+        "ip:10.0.0.1",
+      );
+    });
   });
 });
