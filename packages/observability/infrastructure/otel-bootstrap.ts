@@ -288,7 +288,9 @@ export class OtlpSpanExporter implements SpanExporter {
 }
 
 function resolveTracesUrl(endpoint: string, protocol: OtelExporterProtocol): string {
-  const normalized = endpoint.replace(/\/+$/, "");
+  let end = endpoint.length;
+  while (end > 0 && endpoint[end - 1] === "/") end--;
+  const normalized = endpoint.slice(0, end);
   if (protocol === "grpc") {
     return normalized;
   }

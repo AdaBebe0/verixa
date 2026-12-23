@@ -45,7 +45,12 @@ export const COMPLEXITY_PREFIX = "complexity: ";
  * here. Keywords inside HTML comments (the pull request template's hints) are ignored.
  */
 export function findClosingIssues(body, repository) {
-  const text = (body ?? "").replace(/<!--[\s\S]*?-->/g, "");
+  let text = body ?? "";
+  // Repeat until nothing changes, so removing one comment cannot splice a new one together.
+  for (let previous; previous !== text;) {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, "");
+  }
   const keyword = String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+`;
   const escaped = repository.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const target = String.raw`(?:#|https://github\.com/${escaped}/issues/)(\d+)\b`;

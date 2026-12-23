@@ -21,7 +21,9 @@ export const base32 = {
 
   decode(input: string): Buffer {
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    const cleaned = input.toUpperCase().replace(/=+$/, "");
+    let end = input.length;
+    while (end > 0 && input[end - 1] === "=") end--;
+    const cleaned = input.slice(0, end).toUpperCase();
     let bits = 0;
     let value = 0;
     let index = 0;

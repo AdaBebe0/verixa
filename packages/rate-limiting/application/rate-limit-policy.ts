@@ -109,7 +109,12 @@ export function normalizeRouteName(route: string): string {
   }
 
   // Strip leading/trailing slashes and query parameters
-  const pathOnly = withoutMethod.split("?")[0]!.replace(/^\/+|\/+$/g, "");
+  const query = withoutMethod.split("?")[0]!;
+  let start = 0;
+  let end = query.length;
+  while (start < end && query[start] === "/") start++;
+  while (end > start && query[end - 1] === "/") end--;
+  const pathOnly = query.slice(start, end);
   return pathOnly.length > 0 ? pathOnly : "default";
 }
 

@@ -274,7 +274,7 @@ export function renderDashboardMarkdown(report: PipelineHealthReport): string {
     md += `| :--- | :--- | :--- | :--- | :--- | :--- |\n`;
     for (const fail of report.recentFailures) {
       const runLabel = fail.runNumber ? `#${fail.runNumber}` : `View`;
-      md += `| **${fail.workflow}** | \`${fail.commitSha}\` | ${fail.author} | ${fail.commitMessage.replace(/\|/g, "\\|")} | ${formatDuration(fail.durationSeconds)} | [${runLabel}](${fail.htmlUrl}) |\n`;
+      md += `| **${fail.workflow}** | \`${fail.commitSha}\` | ${fail.author} | ${fail.commitMessage.replace(/[\\|]/g, "\\$&")} | ${formatDuration(fail.durationSeconds)} | [${runLabel}](${fail.htmlUrl}) |\n`;
     }
   }
 

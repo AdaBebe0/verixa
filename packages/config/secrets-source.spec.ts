@@ -7,6 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DevSecretsSource, DotenvSecretsSource, parseDotenv } from "./secrets-source.js";
 
 describe("parseDotenv", () => {
+  it("strips an inline comment after any amount of whitespace, but keeps a # inside a value", () => {
+    const raw = "A=one   # comment\nB=two\t# comment\nC=pass#word";
+    expect(parseDotenv(raw)).toEqual({ A: "one", B: "two", C: "pass#word" });
+  });
+
   it("parses standard unquoted key-value pairs", () => {
     const raw = `
 PORT=3000

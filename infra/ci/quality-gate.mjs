@@ -291,7 +291,7 @@ export function renderSummary(outcome) {
     "| Gate | Mode | Result | Detail |",
     "|---|---|---|---|",
     ...outcome.rows.map(
-      (r) => `| \`${r.name}\` | ${r.mode} | ${r.status} | ${r.summary.replace(/\|/g, "\\|")} |`,
+      (r) => `| \`${r.name}\` | ${r.mode} | ${r.status} | ${r.summary.replace(/[\\|]/g, "\\$&")} |`,
     ),
     "",
   ];
