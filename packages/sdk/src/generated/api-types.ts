@@ -118,6 +118,59 @@ export type ValidationError = {
 
 /** Per-operation request/response shapes, keyed by derived operation name. */
 export interface ApiOperations {
+  readonly getLogLevel: {
+    readonly method: "GET";
+    readonly path: "/admin/log-level";
+    readonly responses: {
+      readonly "200": {
+        readonly baseLevel: string;
+        readonly effectiveLevel: string;
+        readonly override: {
+          readonly actorId?: string;
+          readonly expiresAt?: string;
+        } | null;
+      };
+      readonly "401": ErrorResponse;
+      readonly "403": ErrorResponse;
+    };
+  };
+  readonly putLogLevel: {
+    readonly method: "PUT";
+    readonly path: "/admin/log-level";
+    readonly request: {
+      readonly durationSeconds?: number;
+      readonly level: "trace" | "debug" | "info" | "warn" | "error" | "fatal" | "silent";
+    };
+    readonly responses: {
+      readonly "200": {
+        readonly baseLevel: string;
+        readonly effectiveLevel: string;
+        readonly override: {
+          readonly actorId?: string;
+          readonly expiresAt?: string;
+        } | null;
+      };
+      readonly "400": ValidationError;
+      readonly "401": ErrorResponse;
+      readonly "403": ErrorResponse;
+    };
+  };
+  readonly deleteLogLevel: {
+    readonly method: "DELETE";
+    readonly path: "/admin/log-level";
+    readonly responses: {
+      readonly "200": {
+        readonly baseLevel: string;
+        readonly effectiveLevel: string;
+        readonly override: {
+          readonly actorId?: string;
+          readonly expiresAt?: string;
+        } | null;
+      };
+      readonly "401": ErrorResponse;
+      readonly "403": ErrorResponse;
+    };
+  };
   readonly getAdminOrganizationsOrgIdComplianceCases: {
     readonly method: "GET";
     readonly path: "/admin/organizations/{orgId}/compliance-cases";
