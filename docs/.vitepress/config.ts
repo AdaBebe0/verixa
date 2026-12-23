@@ -31,6 +31,7 @@ const SOURCE_BASE_URL = "https://github.com/Kyvera-Labs/verixa/blob/main";
 const SECTIONS: readonly { text: string; dir: string }[] = [
   { text: "Guides", dir: "guides" },
   { text: "Tutorials", dir: "guides/tutorials" },
+  { text: "Architecture", dir: "guides/architecture" },
   { text: "Testing", dir: "guides/testing" },
   { text: "Tools", dir: "guides/tools" },
   { text: "Architecture decisions", dir: "adr" },
